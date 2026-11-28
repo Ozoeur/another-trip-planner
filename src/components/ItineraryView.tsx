@@ -226,7 +226,7 @@ const railColor: Record<Leg['transport'], string> = {
 
 function LegRow({ leg }: { leg?: Leg }) {
   const { t, lang } = useI18n();
-  if (!leg) return <div className="ml-[60px] h-3 border-l-2 border-separator" aria-hidden />;
+  if (!leg) return <div className="ml-[60px] h-3 border-l-2 border-[color:var(--route)]" aria-hidden />;
   return (
     <div className="flex items-stretch">
       <div className="w-[60px]" />
@@ -822,7 +822,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
           ) : (
             <div className="relative">
               {/* Rail vertical */}
-              <div className="absolute top-4 bottom-4 left-[60px] w-0 border-l-2 border-separator/70" aria-hidden />
+              <div className="absolute top-4 bottom-4 left-[60px] w-0 border-l-2 border-[color:var(--route)]" aria-hidden />
               {day.start && <Anchor kind="start" place={day.start} time={trip.options.dayStart} label={t('it.start')} />}
               {day.stops.map((s, i) => (
                 <div key={s.id}>
