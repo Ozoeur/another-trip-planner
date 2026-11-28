@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
-import { relay } from './api/_relay';
+import { relay } from './api/_relay.js';
 
 /** En développement, reproduit la fonction Vercel /api/llm. */
 const devRelay = (): Plugin => ({
