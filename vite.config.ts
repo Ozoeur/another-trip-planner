@@ -47,7 +47,7 @@ export default defineConfig({
         scope: base,
         display: 'standalone',
         background_color: '#FFFFFF',
-        theme_color: '#B83A16',
+        theme_color: '#E32D52',
         icons: [
           { src: 'brand/png/app-icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'brand/png/app-icon-512.png', sizes: '512x512', type: 'image/png' },

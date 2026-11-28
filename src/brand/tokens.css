@@ -6,9 +6,12 @@
 
 :root {
   /* Couleurs de marque */
-  --atp-vermillon: #E4572E;        /* accent graphique : flèche, icônes, surlignage, grands titres */
-  --atp-vermillon-strong: #B83A16; /* accent pour texte, liens, fond de bouton primaire (5.75:1 avec blanc) */
-  --atp-vermillon-tint: #FDEEE9;   /* fonds légers : badge, sélection, état actif */
+  --atp-framboise: #E32D52;        /* accent principal : flèche du logo, icône, éléments graphiques, grands titres */
+  --atp-framboise-strong: #C21F43; /* liens, texte d'accent, fond du bouton primaire (5.9:1 avec blanc) */
+  --atp-framboise-tint: #FDECEF;   /* fonds légers : badge, sélection, état actif */
+  --atp-ciel: #2DB0E3;             /* complémentaire : tracés d'itinéraire, cartes, graphiques, illustrations */
+  --atp-ciel-strong: #0E6F99;      /* texte ou icône bleus sur fond clair (5.6:1 sur blanc) */
+  --atp-ciel-tint: #E8F6FC;        /* fonds légers bleus : info, encarts */
   --atp-ink: #111214;
   --atp-paper: #FFFFFF;
   --atp-sand: #F4F4F2;
@@ -21,18 +24,21 @@
   --color-border: var(--atp-line);
   --color-text: var(--atp-ink);
   --color-text-muted: var(--atp-stone);
-  --color-accent: var(--atp-vermillon);
-  --color-accent-strong: var(--atp-vermillon-strong);
-  --color-accent-tint: var(--atp-vermillon-tint);
-  --color-primary: var(--atp-vermillon-strong); /* fond bouton primaire */
+  --color-accent: var(--atp-framboise);
+  --color-accent-strong: var(--atp-framboise-strong);
+  --color-accent-tint: var(--atp-framboise-tint);
+  --color-secondary: var(--atp-ciel);
+  --color-secondary-strong: var(--atp-ciel-strong);
+  --color-secondary-tint: var(--atp-ciel-tint);
+  --color-primary: var(--atp-framboise-strong); /* fond bouton primaire */
   --color-on-primary: #FFFFFF;
-  --color-focus: var(--atp-vermillon);
+  --color-focus: var(--atp-framboise);
 
   /* Sémantique */
   --color-success: #0F7A5A;
   --color-warning: #A15C00;
-  --color-danger: #C62828;
-  --color-info: #2251D1;
+  --color-danger: #B42318;
+  --color-info: var(--atp-ciel-strong);
 
   /* Typographie */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -90,11 +96,15 @@
     --color-border: #2A2B2F;
     --color-text: #F4F4F2;
     --color-text-muted: #A3A3A0;
-    --color-accent: #E4572E;
-    --color-accent-strong: #F07A55;
-    --color-accent-tint: #2A1A14;
-    --color-primary: #E4572E;
+    --color-accent: #E32D52;
+    --color-accent-strong: #F06A84;
+    --color-accent-tint: #2E1419;
+    --color-secondary: #2DB0E3;
+    --color-secondary-strong: #5CC6EE;
+    --color-secondary-tint: #0F2630;
+    --color-primary: #F06A84;
     --color-on-primary: #111214;
+    --color-info: #5CC6EE;
   }
 }
 
@@ -104,11 +114,15 @@
   --color-border: #2A2B2F;
   --color-text: #F4F4F2;
   --color-text-muted: #A3A3A0;
-  --color-accent: #E4572E;
-  --color-accent-strong: #F07A55;
-  --color-accent-tint: #2A1A14;
-  --color-primary: #E4572E;
+  --color-accent: #E32D52;
+  --color-accent-strong: #F06A84;
+  --color-accent-tint: #2E1419;
+  --color-secondary: #2DB0E3;
+  --color-secondary-strong: #5CC6EE;
+  --color-secondary-tint: #0F2630;
+  --color-primary: #F06A84;
   --color-on-primary: #111214;
+  --color-info: #5CC6EE;
 }
 
 /* Base */

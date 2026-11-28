@@ -7,10 +7,12 @@
 /*
   Charte Another Trip Planner : src/brand/tokens.css (source : brand/tokens.json, ne pas modifier).
   Les noms historiques de l'app (--bg, --surface, --label…) pointent vers les rôles de la charte.
+  Charte v1.1 : framboise (accent, identité, action) + ciel (information de voyage).
   Contrastes texte (WCAG) :
   - pierre #5E5E5A sur blanc 6,5:1, sur sable 5,9:1 · #A3A3A0 sur #1B1C1F ≈ 6,9:1
-  - accent #E32D52 sur blanc 4,4:1 · #F07A55 sur #111214 ≈ 6,9:1 · repas : texte #0B7AA6 (4,9:1), pastilles #2DB0E3
-  - vermillon de l'app : #B83A16 (boutons, étapes, pictos, focus) à la place du #E4572E de la charte, blanc dessus : 5,75:1
+  - framboise fort #C21F43 sur blanc 5,9:1 (liens, boutons) · #F06A84 sur #111214 6,3:1
+  - framboise #E32D52 : pastilles d'étape, pictos, flèche (texte blanc dessus 4,4:1)
+  - ciel #2DB0E3 : pastilles restaurant, tracés ; texte bleu en ciel fort #0E6F99 (5,6:1)
 */
 :root {
   --bg: var(--color-bg);
@@ -21,53 +23,40 @@
   --label-2: var(--color-text-muted);
   --label-3: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-bg));
   --separator: var(--color-border);
-  /* Accent « texte » (liens, icônes, boutons secondaires) : vermillon fort. */
-  /* Liens, boutons secondaires, sélection : #E32D52 (4,4:1 sur blanc). */
-  --accent: #e32d52;
+  /* Liens, boutons secondaires, sélection : framboise fort. */
+  --accent: var(--color-accent-strong);
   --accent-soft: var(--color-accent-tint);
   --on-accent: var(--color-on-primary);
-  /* Vermillon de l'app : #B83A16 partout à la place de #E4572E (choix du propriétaire).
-     Les logos, le favicon et les icônes de public/brand ont aussi été recolorés en #B83A16. */
-  --vermillon: #b83a16;
-  /* Boutons principaux, texte blanc.
-     Contraste 3,7:1 : sous le seuil WCAG AA (4,5:1) pour du texte de 15-17 px. */
-  --primary: var(--vermillon);
-  --on-primary: #ffffff;
-  /* Vermillon graphique (≥ 24 px, pictos, carte). */
-  --brand: var(--vermillon);
-  /* Restaurants : bleu #2DB0E3 (pastilles, marqueurs, pictos) ; texte bleu plus foncé pour rester lisible
-     (#2DB0E3 sur blanc : 2,5:1). Étapes et pictos : vermillon #B83A16 (--brand). */
-  --meal: #2db0e3;
-  --meal-text: #0b7aa6;
-  --meal-soft: #e6f6fc;
-  --on-meal: #ffffff;
+  /* Bouton principal (un par écran). */
+  --primary: var(--color-primary);
+  --on-primary: var(--color-on-primary);
+  /* Framboise graphique : pastilles et marqueurs d'étape, pictos, onglet actif. */
+  --brand: var(--color-accent);
   --on-brand: #ffffff;
+  /* Restaurants : ciel (pastilles, marqueurs, pictos), texte en ciel fort. Chiffres blancs (choix du propriétaire). */
+  --meal: var(--color-secondary);
+  --meal-text: var(--color-secondary-strong);
+  --meal-soft: var(--color-secondary-tint);
+  --on-meal: #ffffff;
   --success: var(--color-success);
   --danger: var(--color-danger);
   --warning: var(--color-warning);
   --warning-soft: #fbf0e1;
   --info: var(--color-info);
-  --route-walk: var(--color-success);
-  --route-transit: var(--color-info);
-  --route-car: #e32d52;
+  /* Tracés d'itinéraire en ciel (à pied : pointillés). */
+  --route-walk: var(--color-secondary);
+  --route-transit: var(--color-secondary);
+  --route-car: var(--color-secondary);
   --chrome: color-mix(in srgb, var(--color-bg) 86%, transparent);
   --shadow: var(--shadow-md);
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --meal: #2db0e3;
-  --meal-text: #6cc9ef;
-  --meal-soft: #0f2a35;
-  --on-meal: #ffffff;
   --success: #3fc48f;
   --danger: #ff6b5e;
   --warning: #f0b44b;
   --warning-soft: #2b2113;
-  --info: #7b9cff;
-  --route-walk: #3fc48f;
-  --route-transit: #7b9cff;
-  --route-car: #f07a55;
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
@@ -119,6 +108,9 @@
   --color-atp-warning: var(--color-warning);
   --color-atp-danger: var(--color-danger);
   --color-atp-info: var(--color-info);
+  --color-atp-secondary: var(--color-secondary);
+  --color-atp-secondary-strong: var(--color-secondary-strong);
+  --color-atp-secondary-tint: var(--color-secondary-tint);
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --radius-sm: 6px;
@@ -172,7 +164,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--vermillon);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 

@@ -96,7 +96,7 @@ api/llm.ts              fonction Vercel : relais vers Groq et Cerebras
   services/holidays.ts   jours fériés Nager.Date, pays via Nominatim
   services/dayContext.ts météo + férié de chaque journée
   brand/tokens.css       charte graphique (tokens de couleur, typo, rayons) — ne pas modifier
-public/brand/            logos, icônes d'app et favicon de la charte (flèche recolorée en #B83A16)
+public/brand/            logos, icônes d'app et favicon de la charte (charte v1.1 : framboise et ciel)
   lib/opening.ts        ouvert / fermé à l'heure prévue (bibliothèque opening_hours)
   components/           interface (onglets, feuilles modales, carte Leaflet)
 ```
