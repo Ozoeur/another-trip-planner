@@ -351,13 +351,13 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
 
       {stop.placeholder ? (
         <div className="mb-1 ml-1 flex-1 rounded-[14px] border-2 border-dashed border-meal/50 bg-meal-soft/60 p-3.5">
-          <div className="text-[17px] font-semibold text-meal">{t('it.mealSlot', { meal: t(`opt.${stop.meal}` as MessageKey) })}</div>
+          <div className="text-[17px] font-semibold text-meal-text">{t('it.mealSlot', { meal: t(`opt.${stop.meal}` as MessageKey) })}</div>
           <p className="mt-0.5 text-[15px] text-label-2">{t('it.mealSlot.body')}</p>
           <div className="mt-3 flex gap-2">
-            <Button variant="tinted" className="flex-1 !bg-meal/15 !text-meal" onClick={() => app.fillMealWithAi(dayIdx, stop.id)} disabled={busy}>
+            <Button variant="tinted" className="flex-1 !bg-meal/15 !text-meal-text" onClick={() => app.fillMealWithAi(dayIdx, stop.id)} disabled={busy}>
               {busy ? <Spinner size={16} /> : <IconSparkles size={18} />} {t('it.mealSlot.ai')}
             </Button>
-            <Button variant="tinted" className="flex-1 !bg-meal/15 !text-meal" onClick={onPickMeal}>
+            <Button variant="tinted" className="flex-1 !bg-meal/15 !text-meal-text" onClick={onPickMeal}>
               {t('it.mealSlot.pick')}
             </Button>
           </div>
@@ -422,7 +422,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
                 {stop.priceLevel ? (
                   <>
                     <span aria-hidden>·</span>
-                    <span className="font-semibold text-meal" aria-label={`Prix ${stop.priceLevel} sur 4`}>
+                    <span className="font-semibold text-meal-text" aria-label={`Prix ${stop.priceLevel} sur 4`}>
                       {'€'.repeat(stop.priceLevel)}
                     </span>
                   </>
