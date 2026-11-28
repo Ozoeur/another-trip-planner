@@ -25,10 +25,10 @@
   --accent: var(--color-accent-strong);
   --accent-soft: var(--color-accent-tint);
   --on-accent: var(--color-on-primary);
-  /* Boutons principaux en vermillon #E4572E (clair et sombre). Texte encre : 5,1:1
-     (un texte blanc sur ce vermillon ne fait que 3,7:1, insuffisant à cette taille). */
+  /* Boutons principaux en vermillon #E4572E, texte blanc (choix du propriétaire).
+     Contraste 3,7:1 : sous le seuil WCAG AA (4,5:1) pour du texte de 15-17 px. */
   --primary: var(--atp-vermillon);
-  --on-primary: var(--atp-ink);
+  --on-primary: #ffffff;
   /* Vermillon graphique (≥ 24 px, pictos, carte). */
   --brand: var(--color-accent);
   --meal: #8a4b00;
