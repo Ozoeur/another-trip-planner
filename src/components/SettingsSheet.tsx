@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import type { AppState } from '../state';
+import { useI18n } from '../i18n';
+import { OptionsForm } from './OptionsForm';
+import { Button, Row, Section, Segmented, Sheet } from './ui';
+import { IconDownload, IconExternal, IconUpload } from './icons';
+
+const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const { settings, setSettings } = app;
+  const [showKey, setShowKey] = useState(false);
+  const set = (p: Partial<typeof settings>) => setSettings((s) => ({ ...s, ...p }));
+  const selectCls = 'min-h-[36px] max-w-[60%] rounded-[8px] bg-surface-3/70 px-2 text-[15px] outline-none';
+
+  return (
+    <Sheet open={open} onClose={onClose} tall title={t('settings.title')} trailing={<Button variant="plain" className="font-bold" onClick={onClose}>{t('common.done')}</Button>}>
+      <Section>
+        <Row label={t('settings.language')} stacked>
+          <Segmented
+            label={t('settings.language')}
+            value={settings.language}
+            onChange={(language) => set({ language })}
+            options={[
+              { value: 'fr', label: 'Français' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </Row>
+        <Row label={t('settings.appearance')} stacked>
+          <Segmented
+            label={t('settings.appearance')}
+            value={settings.theme}
+            onChange={(theme) => set({ theme })}
+            options={(['auto', 'light', 'dark'] as const).map((v) => ({ value: v, label: t(`settings.appearance.${v}`) }))}
+          />
+        </Row>
+      </Section>
+
+      <Section
+        title={t('settings.ai')}
+        footer={
+          <>
+            {t('settings.apiKey.hint')}{' '}
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent">
+              {t('settings.apiKey.get')} <IconExternal size={13} />
+            </a>
+          </>
+        }
+      >
+        <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70">
+          <label htmlFor="api-key" className="block text-[13px] text-label-2">
+            {t('settings.apiKey')}
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="api-key"
+              type={showKey ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              value={settings.apiKey}
+              placeholder={t('settings.apiKey.placeholder')}
+              onChange={(e) => set({ apiKey: e.target.value.trim() })}
+              className="min-h-[32px] w-full bg-transparent font-mono text-[15px] outline-none placeholder:font-sans placeholder:text-label-3"
+            />
+            <button type="button" className="min-h-[36px] shrink-0 px-1 text-[15px] text-accent" onClick={() => setShowKey((s) => !s)}>
+              {showKey ? t('settings.apiKey.hide') : t('settings.apiKey.show')}
+            </button>
+          </div>
+        </div>
+        <Row label={t('settings.model')}>
+          <ModelSelect value={settings.model} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
+        </Row>
+        <Row label={<span className="text-[15px]">{t('settings.fallbackModel')}</span>}>
+          <ModelSelect value={settings.fallbackModel} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
+        </Row>
+      </Section>
+
+      <h3 className="mb-3 px-4 text-[13px] uppercase tracking-wide text-label-2">{t('settings.defaults')}</h3>
+      <OptionsForm value={settings.defaults} onChange={(defaults) => set({ defaults })} />
+
+      <Section title={t('settings.data')} footer={t('trips.backup.hint')}>
+        <DataButtons app={app} />
+      </Section>
+
+      <Section title={t('settings.about')}>
+        <p className="px-4 py-3 text-[13px] text-label-2">{t('settings.about.body')}</p>
+      </Section>
+    </Sheet>
+  );
+}
+
+function ModelSelect({ value, onChange, className, label }: { value: string; onChange: (v: string) => void; className: string; label: string }) {
+  const options = MODELS.includes(value) ? MODELS : [value, ...MODELS];
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={className}>
+      {options.map((m) => (
+        <option key={m} value={m}>
+          {m}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function DataButtons({ app }: { app: AppState }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex gap-2 p-3">
+      <Button variant="tinted" className="flex-1" onClick={app.exportData}>
+        <IconDownload size={18} /> {t('trips.export')}
+      </Button>
+      <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 text-[15px] font-semibold text-accent">
+        <IconUpload size={18} /> {t('trips.import')}
+        <input
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) app.importData(f);
+            e.target.value = '';
+          }}
+        />
+      </label>
+    </div>
+  );
+}

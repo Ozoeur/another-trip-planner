@@ -1,0 +1,91 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useAppState } from './state';
+import { I18nContext } from './i18n';
+import { PlanView } from './components/PlanView';
+import { ItineraryView } from './components/ItineraryView';
+import { MapView } from './components/MapView';
+import { TripsView } from './components/TripsView';
+import { SettingsSheet } from './components/SettingsSheet';
+import { VisitedSheet } from './components/VisitedSheet';
+import { SideNav, TabBar } from './components/TabBar';
+import { Toasts } from './components/Toasts';
+import { cx } from './components/ui';
+
+function useTheme(pref: 'auto' | 'light' | 'dark') {
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = pref === 'dark' || (pref === 'auto' && mq.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#000000' : '#F2F2F7'));
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [pref]);
+}
+
+function useIsWide() {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+export default function App() {
+  const app = useAppState();
+  const { settings, tab, setTab, t } = app;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [visitedOpen, setVisitedOpen] = useState(false);
+  const wide = useIsWide();
+  useTheme(settings.theme);
+  const i18n = useMemo(() => ({ t, lang: settings.language }), [t, settings.language]);
+
+  useEffect(() => {
+    document.documentElement.lang = settings.language;
+  }, [settings.language]);
+
+  // Sur grand écran, la carte est toujours visible : l'onglet Carte n'existe pas.
+  const effectiveTab = wide && tab === 'map' ? 'itinerary' : tab;
+
+  const panel = (
+    <>
+      {effectiveTab === 'plan' && <PlanView app={app} onOpenSettings={() => setSettingsOpen(true)} />}
+      {effectiveTab === 'itinerary' && <ItineraryView app={app} onOpenVisited={() => setVisitedOpen(true)} />}
+      {effectiveTab === 'trips' && <TripsView app={app} onOpenVisited={() => setVisitedOpen(true)} />}
+    </>
+  );
+
+  return (
+    <I18nContext.Provider value={i18n}>
+      {wide ? (
+        <div className="flex h-full">
+          <aside className="flex h-full w-[min(440px,45vw)] shrink-0 flex-col border-r border-separator/60 bg-bg">
+            <div className="pt-safe px-4 pt-3 pb-1">
+              <SideNav tab={effectiveTab} onChange={setTab} />
+            </div>
+            <main className="flex-1 overflow-y-auto">{panel}</main>
+          </aside>
+          <div className="relative flex-1">
+            <MapView app={app} showPills={false} />
+          </div>
+        </div>
+      ) : (
+        <div className="h-full">
+          <main className={cx('pt-safe h-full overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+64px)]', tab === 'map' && 'hidden')}>{panel}</main>
+          <div className={cx('fixed inset-0 bottom-[calc(env(safe-area-inset-bottom)+50px)]', tab !== 'map' && 'invisible')} aria-hidden={tab !== 'map'}>
+            <MapView app={app} />
+          </div>
+          <TabBar tab={tab} onChange={setTab} />
+        </div>
+      )}
+      <SettingsSheet app={app} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <VisitedSheet app={app} open={visitedOpen} onClose={() => setVisitedOpen(false)} />
+      <Toasts toasts={app.toasts} onDismiss={app.dismissToast} />
+    </I18nContext.Provider>
+  );
+}

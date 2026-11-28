@@ -1,0 +1,237 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+  Jetons de design (inspirés des couleurs sémantiques iOS).
+  Contrastes texte mesurés (WCAG) :
+  - label-2 #6C6C70 sur #FFFFFF : 5,1:1 · #AEAEB2 sur #1C1C1E : 8,0:1
+  - accent #0A66D6 sur #FFFFFF : 5,6:1 · #4DA3FF sur #1C1C1E : 6,6:1
+  - meal #B9470B sur #FFFFFF : 5,3:1 · #FF9F0A sur #1C1C1E : 8,6:1
+*/
+:root {
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --label: #1c1c1e;
+  --label-2: #6c6c70;
+  --label-3: #8e8e93;
+  --separator: #c6c6c8;
+  --accent: #0a66d6;
+  --accent-soft: #e4effd;
+  --on-accent: #ffffff;
+  --meal: #b9470b;
+  --meal-soft: #fdeee3;
+  --success: #1f8a3b;
+  --danger: #d70015;
+  --warning-soft: #fff4d6;
+  --warning: #8a5a00;
+  --route-walk: #1f8a3b;
+  --route-transit: #0a66d6;
+  --route-car: #6e3fd1;
+  --chrome: rgba(249, 249, 251, 0.82);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.06);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --surface-3: #3a3a3c;
+  --label: #ffffff;
+  --label-2: #aeaeb2;
+  --label-3: #8e8e93;
+  --separator: #38383a;
+  --accent: #4da3ff;
+  --accent-soft: #10284a;
+  --on-accent: #001a33;
+  --meal: #ff9f0a;
+  --meal-soft: #3a2608;
+  --success: #30d158;
+  --danger: #ff453a;
+  --warning-soft: #3a2f0a;
+  --warning: #ffd60a;
+  --route-walk: #30d158;
+  --route-transit: #4da3ff;
+  --route-car: #bf8bff;
+  --chrome: rgba(28, 28, 30, 0.82);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --label-2: #3a3a3c;
+    --separator: #8e8e93;
+    --accent: #004fb3;
+  }
+  [data-theme='dark'] {
+    --label-2: #d1d1d6;
+    --accent: #7cbcff;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-label: var(--label);
+  --color-label-2: var(--label-2);
+  --color-label-3: var(--label-3);
+  --color-separator: var(--separator);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-meal: var(--meal);
+  --color-meal-soft: var(--meal-soft);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: -apple-system-headline, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barres flottantes translucides : uniquement sur la couche de navigation. */
+.chrome {
+  background: var(--chrome);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .chrome {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@layer base {
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+/* Feuilles modales */
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.sheet-enter {
+  animation: sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.fade-enter {
+  animation: fade-in 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter,
+  .fade-enter {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Leaflet */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--surface-2);
+}
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.6);
+}
+.leaflet-control-attribution {
+  font-size: 11px;
+  background: var(--chrome) !important;
+  color: var(--label-2);
+}
+.leaflet-control-attribution a {
+  color: var(--accent);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--label);
+  box-shadow: var(--shadow);
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  padding: 0;
+  overflow: hidden;
+}
+.leaflet-popup-content {
+  margin: 0;
+  width: 240px !important;
+}
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--label-2);
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+}
+.atp-marker {
+  background: none;
+  border: none;
+}
+input[type='time']::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+[data-theme='dark'] input[type='time']::-webkit-calendar-picker-indicator,
+[data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}

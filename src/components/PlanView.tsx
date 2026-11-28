@@ -1,0 +1,231 @@
+import { useState } from 'react';
+import type { AppState } from '../state';
+import type { Place, SearchResult } from '../types';
+import { useI18n } from '../i18n';
+import { samePlace } from '../lib/geo';
+import { resolveApiKey } from '../services/gemini';
+import { PlaceField } from './PlaceField';
+import { OptionsForm } from './OptionsForm';
+import { Button, IconButton, Row, Section, Segmented, Spinner, Stepper, cx } from './ui';
+import { IconBed, IconChevronDown, IconFlag, IconGear, IconPlus, IconRoute, IconSparkles, IconTrash } from './icons';
+
+const toPlace = (r: SearchResult): Place => ({ name: r.name, lat: r.lat, lng: r.lng, city: r.city });
+
+export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSettings: () => void }) {
+  const { t } = useI18n();
+  const { draft, setDraft, progress, createTrip, trip, isSaved, settings } = app;
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasKey = !!resolveApiKey(settings);
+  const busy = !!progress;
+
+  const patch = (p: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...p }));
+  const setRoadDay = (i: number, p: { start?: Place; end?: Place }) =>
+    setDraft((d) => {
+      const roadDays = d.roadDays.map((rd, j) => (j === i ? { ...rd, ...p } : rd));
+      // L'arrivée du jour i devient le départ du jour i+1 si celui-ci suit l'ancienne arrivée.
+      if ('end' in p && roadDays[i + 1] && (!roadDays[i + 1].start || samePlace(roadDays[i + 1].start, d.roadDays[i].end))) {
+        roadDays[i + 1] = { ...roadDays[i + 1], start: p.end };
+      }
+      return { ...d, roadDays };
+    });
+
+  const enabledMeals = (['breakfast', 'lunch', 'dinner'] as const).filter((m) => draft.options.meals[m].enabled);
+  const summary = t('plan.options.summary', {
+    meals: enabledMeals.length ? enabledMeals.map((m) => t(`opt.${m}`).toLowerCase()).join(', ') : t('opt.noMeals'),
+    price: draft.options.priceLevels.map((l) => '€'.repeat(l)).join('/'),
+    pace: t(`opt.pace.${draft.options.pace}`).toLowerCase(),
+  });
+
+  const submit = () => {
+    setError(null);
+    if (draft.mode === 'base' && !draft.city.trim()) return setError(t('plan.needCity'));
+    if (draft.mode === 'roadtrip' && !draft.roadDays[0]?.start) return setError(t('plan.needStart'));
+    createTrip();
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[640px] px-4 pt-2 pb-8">
+      <div className="flex items-center justify-between pt-3 pb-4">
+        <h1 className="font-display text-[34px] leading-tight font-bold tracking-tight">{t('plan.title')}</h1>
+        <IconButton label={t('common.settings')} onClick={onOpenSettings}>
+          <IconGear />
+        </IconButton>
+      </div>
+
+      {!hasKey && (
+        <div className="mb-5 flex items-start gap-3 rounded-[12px] bg-accent-soft p-4">
+          <IconSparkles className="mt-0.5 shrink-0 text-accent" />
+          <div className="flex-1">
+            <p className="text-[15px]">{t('plan.noKey')}</p>
+            <Button variant="filled" className="mt-3" onClick={onOpenSettings}>
+              {t('plan.addKey')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-2">
+        <Segmented
+          label={t('plan.mode')}
+          value={draft.mode}
+          onChange={(mode) => patch({ mode, options: { ...draft.options, transport: mode === 'roadtrip' ? 'car' : settings.defaults.transport } })}
+          options={[
+            { value: 'base', label: t('plan.mode.base') },
+            { value: 'roadtrip', label: t('plan.mode.roadtrip') },
+          ]}
+        />
+      </div>
+      <p className="mb-5 px-1 text-[13px] text-label-2">{t(draft.mode === 'base' ? 'plan.mode.base.hint' : 'plan.mode.roadtrip.hint')}</p>
+
+      {draft.mode === 'base' ? (
+        <>
+          <Section>
+            <PlaceField
+              label={t('plan.city')}
+              placeholder={t('plan.city.placeholder')}
+              value={draft.cityPlace ? { ...draft.cityPlace, name: draft.city } : undefined}
+              onTextChange={(city) => patch({ city, cityPlace: undefined, cityBounds: undefined })}
+              onSelect={(r) => patch({ city: r.name, cityPlace: toPlace(r), cityBounds: r.bounds })}
+              onClear={() => patch({ city: '', cityPlace: undefined, cityBounds: undefined })}
+            />
+            <PlaceField
+              label={t('plan.lodging')}
+              placeholder={t('plan.lodging.placeholder')}
+              icon={<IconBed size={18} />}
+              value={draft.lodging}
+              viewbox={draft.cityBounds}
+              hint={!draft.lodging ? t('plan.lodging.hint') : undefined}
+              onSelect={(r) => patch({ lodging: { ...toPlace(r), city: r.city ?? draft.city } })}
+              onClear={() => patch({ lodging: undefined })}
+            />
+          </Section>
+          <Section footer={t('plan.startDate.hint')}>
+            <Row label={t('plan.days')}>
+              <Stepper label={t('plan.days')} value={draft.numDays} min={1} max={14} onChange={(numDays) => patch({ numDays })} />
+            </Row>
+            <DateRow value={draft.startDate} onChange={(startDate) => patch({ startDate })} />
+          </Section>
+        </>
+      ) : (
+        <>
+          <Section footer={t('plan.startDate.hint')}>
+            <DateRow value={draft.startDate} onChange={(startDate) => patch({ startDate })} />
+          </Section>
+          {draft.roadDays.map((rd, i) => {
+            const loop = samePlace(rd.start, rd.end);
+            return (
+              <Section
+                key={i}
+                title={t('plan.day', { n: i + 1 })}
+                footer={
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      {loop && (
+                        <span className="rounded-full bg-success/15 px-2 py-0.5 text-[12px] font-semibold text-success">↻ {t('plan.loop')}</span>
+                      )}
+                    </span>
+                    <span className="flex">
+                      {rd.start && !loop && (
+                        <button type="button" className="min-h-[44px] px-2 text-[13px] font-medium text-accent" onClick={() => setRoadDay(i, { end: rd.start })}>
+                          {t('plan.sameAsStart')}
+                        </button>
+                      )}
+                      {draft.roadDays.length > 1 && (
+                        <IconButton
+                          label={t('plan.removeDay', { n: i + 1 })}
+                          className="text-danger"
+                          onClick={() => patch({ roadDays: draft.roadDays.filter((_, j) => j !== i) })}
+                        >
+                          <IconTrash size={18} />
+                        </IconButton>
+                      )}
+                    </span>
+                  </div>
+                }
+              >
+                <PlaceField
+                  label={t('plan.dayStart')}
+                  placeholder={t('plan.lodging.placeholder')}
+                  icon={<IconRoute size={18} />}
+                  value={rd.start}
+                  onSelect={(r) => setRoadDay(i, { start: toPlace(r) })}
+                  onClear={() => setRoadDay(i, { start: undefined })}
+                />
+                <PlaceField
+                  label={t('plan.dayEnd')}
+                  placeholder={t('plan.dayEnd.placeholder')}
+                  icon={<IconFlag size={18} />}
+                  value={rd.end}
+                  onSelect={(r) => setRoadDay(i, { end: toPlace(r) })}
+                  onClear={() => setRoadDay(i, { end: undefined })}
+                />
+              </Section>
+            );
+          })}
+          <Button
+            variant="tinted"
+            className="mb-7 w-full"
+            disabled={draft.roadDays.length >= 21}
+            onClick={() => patch({ roadDays: [...draft.roadDays, { start: draft.roadDays[draft.roadDays.length - 1]?.end }] })}
+          >
+            <IconPlus size={20} /> {t('plan.addDay')}
+          </Button>
+        </>
+      )}
+
+      <section className="mb-7">
+        <button
+          type="button"
+          aria-expanded={optionsOpen}
+          onClick={() => setOptionsOpen((o) => !o)}
+          className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] bg-surface px-4 py-2 text-left"
+        >
+          <span>
+            <span className="block text-[17px] font-medium">{t('plan.options')}</span>
+            <span className="block text-[13px] text-label-2">{summary}</span>
+          </span>
+          <IconChevronDown className={cx('shrink-0 text-label-3 transition-transform', optionsOpen && 'rotate-180')} />
+        </button>
+        {optionsOpen && (
+          <div className="mt-4">
+            <OptionsForm mode={draft.mode} value={draft.options} onChange={(options) => patch({ options })} />
+          </div>
+        )}
+      </section>
+
+      {error && (
+        <p role="alert" className="mb-3 text-center text-[15px] text-danger">
+          {error}
+        </p>
+      )}
+      {trip && !isSaved && !busy && <p className="mb-3 text-center text-[13px] text-label-2">{t('plan.replaceWarning')}</p>}
+      <Button variant="filled" size="lg" className="w-full" disabled={busy || !hasKey} onClick={submit}>
+        {busy ? (
+          <>
+            <Spinner size={18} /> {t('plan.generating', { n: Math.min(progress!.done + 1, progress!.total), total: progress!.total })}
+          </>
+        ) : (
+          <>
+            <IconSparkles size={20} /> {t('plan.generate')}
+          </>
+        )}
+      </Button>
+    </div>
+  );
+}
+
+function DateRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <Row label={t('plan.startDate')}>
+      <input
+        type="date"
+        aria-label={t('plan.startDate')}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="tabular min-h-[36px] rounded-[8px] bg-surface-3/70 px-2.5 text-[17px] outline-none"
+      />
+    </Row>
+  );
+}

@@ -1,0 +1,249 @@
+import type { Category, Day, Language, MealKind, Place, Stop, Trip, TripOptions } from '../types';
+import { isValidCoord, samePlace } from '../lib/geo';
+import { weekdayName } from '../lib/time';
+
+export const CATEGORIES: Category[] = [
+  'activity',
+  'landmark',
+  'museum',
+  'nature',
+  'restaurant',
+  'cafe',
+  'shop',
+  'viewpoint',
+  'other',
+];
+
+const stopProperties = {
+  name: { type: 'string', description: 'Official name of the place.' },
+  description: { type: 'string', description: 'One or two sentences: why it is worth it, practical tip.' },
+  lat: { type: 'number' },
+  lng: { type: 'number' },
+  city: { type: 'string', description: 'City or town where the place is located.' },
+  category: { type: 'string', enum: CATEGORIES },
+  durationMin: { type: 'integer', description: 'Recommended visit duration in minutes.' },
+  time: { type: 'string', description: 'Suggested arrival time, 24h format HH:MM.' },
+  meal: { type: 'string', enum: ['none', 'breakfast', 'lunch', 'dinner'] },
+  priceLevel: { type: 'integer', description: 'For restaurants/cafés: 1 (€) to 4 (€€€€). 0 otherwise.' },
+} as const;
+
+const stopSchema = {
+  type: 'object',
+  properties: stopProperties,
+  required: ['name', 'description', 'lat', 'lng', 'city', 'category', 'durationMin', 'time', 'meal', 'priceLevel'],
+};
+
+export const daySchema = {
+  type: 'object',
+  properties: {
+    theme: { type: 'string', description: 'Short title of the day: neighbourhoods or route covered.' },
+    suggestedEnd: {
+      type: 'object',
+      description: 'Only when the overnight stop is not provided: proposed lodging for the night.',
+      properties: {
+        name: { type: 'string' },
+        lat: { type: 'number' },
+        lng: { type: 'number' },
+        city: { type: 'string' },
+      },
+      required: ['name', 'lat', 'lng', 'city'],
+    },
+    stops: { type: 'array', items: stopSchema },
+  },
+  required: ['theme', 'stops'],
+};
+
+export const singleStopSchema = stopSchema;
+
+const LANGUAGE_NAME: Record<Language, string> = { fr: 'French', en: 'English' };
+const PACE_COUNT = { relaxed: '3 to 4', normal: '5 to 6', intense: '7 to 9' } as const;
+const TRANSPORT_TEXT = {
+  walk: 'on foot (keep stops within comfortable walking distance)',
+  transit: 'on foot and public transport',
+  car: 'by car',
+} as const;
+const MEAL_NAME: Record<MealKind, string> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' };
+
+const INTEREST_TEXT: Record<string, string> = {
+  museums: 'museums',
+  history: 'history and heritage',
+  architecture: 'architecture',
+  nature: 'nature and parks',
+  viewpoints: 'panoramic viewpoints',
+  food: 'local food and specialities',
+  markets: 'markets',
+  shopping: 'shopping',
+  art: 'street art and contemporary art',
+  nightlife: 'nightlife and bars',
+  kids: 'family-friendly activities',
+  beaches: 'beaches',
+  hiking: 'short hikes',
+  offbeat: 'offbeat, lesser-known spots',
+};
+export const interestText = (list: string[]) => list.map((i) => INTEREST_TEXT[i] ?? i).join(', ');
+
+export const priceText = (levels: number[]) =>
+  levels.length ? levels.map((l) => '€'.repeat(l)).join(' or ') : 'any price';
+
+function mealInstructions(o: TripOptions): string {
+  const enabled = (Object.keys(o.meals) as MealKind[]).filter((m) => o.meals[m].enabled);
+  if (!enabled.length) return 'Do not include any meal stop.';
+  if (!o.aiFillsMeals) {
+    return `Do NOT include any restaurant or café for meals: the traveller will choose them. Leave free time around ${enabled
+      .map((m) => `${MEAL_NAME[m]} (${o.meals[m].time})`)
+      .join(', ')} and set "meal" to "none" for every stop.`;
+  }
+  return `Include exactly one restaurant stop for each of these meals, at the given time: ${enabled
+    .map((m) => `${MEAL_NAME[m]} around ${o.meals[m].time}`)
+    .join(', ')}. Set "meal" accordingly ("none" for all other stops). Restaurants must match this price range: ${priceText(
+    o.priceLevels,
+  )}, and set priceLevel. Prefer well-rated places close to the previous and next stops. No other meal stops.`;
+}
+
+const placeText = (p: Place) => `"${p.name}" (lat ${p.lat.toFixed(5)}, lng ${p.lng.toFixed(5)})`;
+
+export interface DayPromptInput {
+  trip: Trip;
+  dayIndex: number;
+  language: Language;
+  /** Lieux à exclure (déjà visités + déjà prévus les autres jours). */
+  exclude: string[];
+}
+
+export function buildDayPrompt({ trip, dayIndex, language, exclude }: DayPromptInput): string {
+  const day = trip.days[dayIndex];
+  const o = trip.options;
+  const weekday = weekdayName(day.date, 'en');
+  const otherThemes = trip.days
+    .filter((d, i) => i !== dayIndex && d.theme)
+    .map((d) => d.theme)
+    .join('; ');
+  const loop = !!day.start && !!day.end && samePlace(day.start, day.end);
+  const lines: string[] = [];
+
+  lines.push(
+    `You are an expert local travel planner. Plan day ${dayIndex + 1} of ${trip.days.length} of a trip${
+      weekday ? ` (it is a ${weekday}, ${day.date}: take opening days into account)` : ''
+    }.`,
+  );
+
+  if (trip.mode === 'base' || loop) {
+    const area = trip.mode === 'base' ? trip.city : day.start?.city ?? day.start?.name;
+    lines.push(
+      `The day is a LOOP in and around ${area ?? 'the area'}: it starts and ends at the lodging ${
+        day.start ? placeText(day.start) : 'in the city centre'
+      }.`,
+      `Organise the day neighbourhood by neighbourhood: pick one or two neighbouring districts, chain stops so that each one is close to the previous one, never zig-zag across the city, and make the route come back naturally towards the lodging at the end.`,
+    );
+    if (otherThemes) lines.push(`Other days of this trip already cover: ${otherThemes}. Choose DIFFERENT neighbourhoods.`);
+  } else {
+    lines.push(
+      `This is a ROAD TRIP day by car. Start: ${day.start ? placeText(day.start) : 'not set'}.`,
+      day.end
+        ? `End of the day (overnight stop): ${placeText(day.end)}.`
+        : `The overnight stop is NOT decided: propose one in "suggestedEnd" (${
+            o.lodgingPref === 'camping' ? 'a campsite' : o.lodgingPref === 'hotel' ? 'a hotel' : 'a hotel or campsite'
+          }), in a town that keeps total driving under ${o.maxDriveHours} hours.`,
+      `Place the stops ALONG the route between start and end, in driving order, without big detours. Total driving time for the day must stay under ${o.maxDriveHours} hours.`,
+    );
+    if (otherThemes) lines.push(`Other days of this road trip: ${otherThemes}.`);
+  }
+
+  lines.push(
+    `The day runs from ${o.dayStart} to ${o.dayEnd}. Pace: ${o.pace}, so include ${PACE_COUNT[o.pace]} visits or activities (not counting meals). The traveller moves ${TRANSPORT_TEXT[trip.mode === 'roadtrip' ? 'car' : o.transport]}.`,
+  );
+  if (o.interests.length) lines.push(`Favour these interests: ${interestText(o.interests)}.`);
+  lines.push(mealInstructions(o));
+  lines.push(
+    `Do NOT include the start or end lodging in "stops". Every stop must have accurate real-world coordinates and a realistic visit duration. Times must be in chronological order.`,
+  );
+  if (exclude.length) {
+    lines.push(`STRICT: never include any of these places (already visited or already planned): ${exclude.join('; ')}.`);
+  }
+  lines.push(`Write "theme" and every "description" in ${LANGUAGE_NAME[language]}. Keep place names as they are known locally.`);
+  return lines.join('\n');
+}
+
+export function buildAlternativePrompt(trip: Trip, day: Day, stop: Stop, language: Language, exclude: string[]): string {
+  const idx = day.stops.findIndex((s) => s.id === stop.id);
+  const prev = idx > 0 ? day.stops[idx - 1] : day.start;
+  const next = idx < day.stops.length - 1 ? day.stops[idx + 1] : day.end;
+  const o = trip.options;
+  const isMeal = !!stop.meal;
+  return [
+    `Suggest ONE alternative stop to replace "${stop.name}" (${stop.category}) planned around ${stop.time ?? 'the same time'}${
+      stop.city ? ` in ${stop.city}` : trip.city ? ` in ${trip.city}` : ''
+    }.`,
+    prev ? `Previous point: ${placeText(prev)}.` : '',
+    next ? `Next point: ${placeText(next)}.` : '',
+    `It must be geographically close to these points so the route stays logical.`,
+    isMeal
+      ? `It must be a restaurant suitable for ${MEAL_NAME[stop.meal!]}, price range ${priceText(o.priceLevels)}; set meal to "${stop.meal}" and priceLevel.`
+      : `It should be of a similar kind or match these interests: ${interestText(o.interests) || 'general sightseeing'}. Set meal to "none".`,
+    `STRICT: never suggest any of these places: ${exclude.join('; ') || 'none'}.`,
+    `Write the description in ${LANGUAGE_NAME[language]}.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildMealPrompt(trip: Trip, near: { lat: number; lng: number }, meal: MealKind, language: Language, exclude: string[], city?: string): string {
+  return [
+    `Suggest ONE restaurant for ${MEAL_NAME[meal]} near lat ${near.lat.toFixed(5)}, lng ${near.lng.toFixed(5)}${city ? ` (${city})` : ''}.`,
+    `Price range: ${priceText(trip.options.priceLevels)}. Prefer a well-rated, characteristic local place within a short distance.`,
+    `Set meal to "${meal}", category to "${meal === 'breakfast' ? 'cafe' : 'restaurant'}" and priceLevel.`,
+    exclude.length ? `Never suggest: ${exclude.join('; ')}.` : '',
+    `Write the description in ${LANGUAGE_NAME[language]}.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildPlaceDetailsPrompt(placeName: string, city: string, language: Language): string {
+  return `Give details for the real place "${placeName}" in ${city}: accurate coordinates, category, a realistic visit duration, and a short description in ${LANGUAGE_NAME[language]}. Set meal to "none" unless it is a restaurant, and time to "12:00".`;
+}
+
+/** Valide et normalise une étape renvoyée par l'IA. Renvoie null si inutilisable. */
+export function sanitizeStop(raw: unknown, makeId: () => string): Stop | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const lat = Number(r.lat);
+  const lng = Number(r.lng);
+  if (typeof r.name !== 'string' || !r.name.trim() || !isValidCoord({ lat, lng })) return null;
+  const category = CATEGORIES.includes(r.category as Category) ? (r.category as Category) : 'other';
+  const meal = ['breakfast', 'lunch', 'dinner'].includes(r.meal as string) ? (r.meal as MealKind) : undefined;
+  const duration = Number(r.durationMin);
+  const price = Number(r.priceLevel);
+  return {
+    id: makeId(),
+    name: r.name.trim(),
+    description: typeof r.description === 'string' ? r.description.trim() : '',
+    lat,
+    lng,
+    city: typeof r.city === 'string' && r.city.trim() ? r.city.trim() : undefined,
+    category: meal && category !== 'cafe' ? 'restaurant' : category,
+    durationMin: Number.isFinite(duration) && duration > 0 ? Math.min(Math.round(duration), 480) : meal ? 75 : 60,
+    meal,
+    priceLevel: price >= 1 && price <= 4 ? Math.round(price) : undefined,
+    time: typeof r.time === 'string' ? r.time : undefined,
+  };
+}
+
+export interface ParsedDay {
+  theme: string;
+  stops: Stop[];
+  suggestedEnd?: Place;
+}
+
+export function parseDayResponse(text: string, makeId: () => string): ParsedDay {
+  const data = JSON.parse(text) as Record<string, unknown>;
+  const rawStops = Array.isArray(data.stops) ? data.stops : [];
+  const stops = rawStops.map((s) => sanitizeStop(s, makeId)).filter((s): s is Stop => !!s);
+  if (!stops.length) throw new Error('EMPTY_DAY');
+  const se = data.suggestedEnd as Record<string, unknown> | undefined;
+  const suggestedEnd =
+    se && typeof se.name === 'string' && isValidCoord({ lat: Number(se.lat), lng: Number(se.lng) })
+      ? { name: se.name, lat: Number(se.lat), lng: Number(se.lng), city: typeof se.city === 'string' ? se.city : undefined }
+      : undefined;
+  return { theme: typeof data.theme === 'string' ? data.theme : '', stops, suggestedEnd };
+}
