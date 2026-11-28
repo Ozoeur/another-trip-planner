@@ -31,11 +31,10 @@ export type Tab = 'plan' | 'itinerary' | 'map' | 'trips';
 
 export interface NearbyTarget {
   dayIndex: number;
+  /** L'idée choisie est insérée juste après cette étape. */
   stopId: string;
-  mode?: 'after' | 'before';
-  here?: { lat: number; lng: number };
+  /** Sur place : temps libre disponible (minutes). */
   freeMin?: number;
-  time?: string;
 }
 
 export interface Draft {
@@ -604,10 +603,8 @@ export function useAppState() {
   );
 
   /**
-   * Idées à proximité.
-   * - mode « after » : après une étape (carte, menu ⋯).
-   * - mode « before » (Sur place) : avant la prochaine étape `stopId`, depuis la position actuelle (`here`)
-   *   ou l'étape précédente, en tenant dans le temps libre (`freeMin`). `time` : heure actuelle.
+   * Idées à proximité, insérées juste après l'étape `stopId` (carte, menu ⋯, mode Sur place).
+   * `freeMin` : temps libre (Sur place, en avance) dans lequel l'idée doit tenir.
    */
   const [nearbyFor, setNearbyFor] = useState<NearbyTarget | null>(null);
   const loadNearby = useCallback(
@@ -618,24 +615,7 @@ export function useAppState() {
       if (!cur || !day || !stop) return [];
       const exclude = exclusionsFor(cur, visitedRef.current, -1);
       try {
-        if (target.mode === 'before') {
-          const i = day.stops.indexOf(stop);
-          const prev = day.stops.slice(0, i).reverse().find((s) => !s.placeholder) ?? day.start;
-          const origin = target.here ?? prev ?? stop;
-          const virtual: Stop = {
-            id: '__origin',
-            name: target.here ? 'the traveller’s current position' : (prev?.name ?? stop.name),
-            description: '',
-            lat: origin.lat,
-            lng: origin.lng,
-            category: 'other',
-            durationMin: 0,
-            time: target.time,
-          };
-          const vday = { ...day, stops: [...day.stops.slice(0, i), virtual, ...day.stops.slice(i)] };
-          return await suggestNearby(settingsRef.current, cur, vday, virtual, exclude, target.freeMin);
-        }
-        return await suggestNearby(settingsRef.current, cur, day, stop, exclude);
+        return await suggestNearby(settingsRef.current, cur, day, stop, exclude, target.freeMin);
       } catch (err) {
         toast(errorMessage(err), { tone: 'error' });
         return null;
@@ -647,11 +627,11 @@ export function useAppState() {
     (target: NearbyTarget, stop: Stop) => {
       const id = uid('stop');
       updateDay(target.dayIndex, (d) => {
+        // Toujours après l'étape choisie (l'étape en cours en mode Sur place), jamais à sa place.
         const i = d.stops.findIndex((s) => s.id === target.stopId);
         const stops = [...d.stops];
-        stops.splice(target.mode === 'before' ? i : i + 1, 0, { ...stop, id });
-        // Sur place : la nouvelle étape commence maintenant (le reste de la journée suit).
-        return target.mode === 'before' && target.time ? { ...d, stops, resume: { stopId: id, time: target.time } } : { ...d, stops };
+        stops.splice(i + 1, 0, { ...stop, id });
+        return { ...d, stops };
       });
       toast(t('nearby.added', { name: stop.name }));
     },

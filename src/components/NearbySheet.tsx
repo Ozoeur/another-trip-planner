@@ -39,12 +39,10 @@ export function NearbySheet({ app }: { app: AppState }) {
   const close = () => app.setNearbyFor(null);
 
   return (
-    <Sheet open={!!target && !!stop} onClose={close} title={target?.mode === 'before' ? t('nearby.title.before') : t('nearby.title')} leading={<Button variant="plain" onClick={close}>{t('common.cancel')}</Button>}>
+    <Sheet open={!!target && !!stop} onClose={close} title={t('nearby.title')} leading={<Button variant="plain" onClick={close}>{t('common.cancel')}</Button>}>
       {stop && (
         <p className="mb-4 px-1 text-[0.9375rem] text-label-2">
-          {target?.mode === 'before'
-            ? t(target.here ? 'nearby.hint.here' : 'nearby.hint.before', { name: stop.name })
-            : t('nearby.hint', { name: stop.name })}
+          {t('nearby.hint', { name: stop.name })}
           {target?.freeMin ? ` ${t('nearby.hint.free', { min: target.freeMin })}` : ''}
         </p>
       )}

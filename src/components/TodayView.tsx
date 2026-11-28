@@ -74,14 +74,8 @@ export function TodayView({ app, open, onClose }: { app: AppState; open: boolean
   const ahead = free !== null && free >= 20;
   const addNearby = () => {
     if (!next) return;
-    app.setNearbyFor({
-      dayIndex: idx,
-      stopId: next.id,
-      mode: 'before',
-      here: pos ? { lat: pos.lat, lng: pos.lng } : undefined,
-      freeMin: ahead ? free! : undefined,
-      time: isToday ? fromMinutes(now) : undefined,
-    });
+    // Après l'étape en cours (celle affichée), pas à sa place.
+    app.setNearbyFor({ dayIndex: idx, stopId: next.id, freeMin: ahead ? free! : undefined });
   };
 
   const late = () => {
