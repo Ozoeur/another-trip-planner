@@ -435,3 +435,33 @@ export function parsePartial(text: string): PartialDay[] {
   }
   return days;
 }
+
+export const nearbySchema = {
+  type: 'object',
+  properties: { suggestions: { type: 'array', items: stopSchema } },
+  required: ['suggestions'],
+};
+
+/** Détour maximal (km) pour une étape ajoutée en chemin, selon le moyen de transport. */
+export const maxDetourKm = (transport: 'walk' | 'transit' | 'car') => (transport === 'car' ? 15 : transport === 'transit' ? 2.5 : 1.2);
+
+/** Trois choses à voir ou à faire juste après une étape, sans trop s'écarter du trajet vers la suivante. */
+export function buildNearbyPrompt(trip: Trip, day: Day, stop: Stop, language: Language, exclude: string[]): string {
+  const idx = day.stops.findIndex((s) => s.id === stop.id);
+  const next = day.stops.slice(idx + 1).find((s) => !s.placeholder) ?? day.end;
+  const transport = trip.mode === 'roadtrip' ? 'car' : trip.options.transport;
+  const detour = maxDetourKm(transport);
+  const weekday = weekdayName(day.date, 'en');
+  return [
+    `Suggest 3 different things to see or do right after "${stop.name}" ${placeText(stop)}${stop.city ? ` in ${stop.city}` : ''}.`,
+    next ? `The traveller then continues to ${placeText(next)}: each suggestion must be on the way or very close, adding at most ${detour} km of detour.` : `Each suggestion must be within ${detour} km.`,
+    `The traveller moves ${TRANSPORT_TEXT[transport]}. Planned arrival around ${stop.time ? `${stop.time} + ${stop.durationMin} min` : 'the afternoon'}.`,
+    weekday ? `It must be open on ${weekday} ${day.date} at that time.` : `Prefer places open every day.`,
+    trip.options.interests.length ? `Favour: ${interestText(trip.options.interests)}.` : '',
+    `Variety: for example a sight, a short activity or viewpoint, and a café or local spot. Visit durations 20 to 90 minutes. Set meal to "none" unless it is a restaurant.`,
+    exclude.length ? `STRICT: never suggest: ${exclude.slice(-MAX_EXCLUDE).join('; ')}.` : '',
+    `Accurate real-world coordinates. Write descriptions in ${LANGUAGE_NAME[language]}.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

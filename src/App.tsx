@@ -10,6 +10,7 @@ import { SideNav, TabBar } from './components/TabBar';
 import { Toasts } from './components/Toasts';
 import { cx } from './components/ui';
 import { Logo } from './components/Logo';
+import { NearbySheet } from './components/NearbySheet';
 
 // La carte (Leaflet) est chargée à part : le premier écran s'affiche plus vite.
 const MapView = lazy(() => import('./components/MapView'));
@@ -100,6 +101,7 @@ export default function App() {
       )}
       <SettingsSheet app={app} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <VisitedSheet app={app} open={visitedOpen} onClose={() => setVisitedOpen(false)} />
+      <NearbySheet app={app} />
       <Toasts toasts={app.toasts} onDismiss={app.dismissToast} />
     </I18nContext.Provider>
   );

@@ -54,6 +54,9 @@
 }
 
 [data-theme='dark'] {
+  /* Boutons principaux en sombre : #B83A16, texte blanc (5,75:1). */
+  --primary: #b83a16;
+  --on-primary: #ffffff;
   --success: #3fc48f;
   --danger: #ff6b5e;
   --warning: #f0b44b;

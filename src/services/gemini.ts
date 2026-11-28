@@ -2,10 +2,14 @@ import type { GoogleGenAI } from '@google/genai';
 import type { Day, ExtraProviderId, Language, MealKind, Settings, Stop, Trip } from '../types';
 import { HttpError, PROVIDERS, chatJson, listProviderModels, pickProviderModel, providerMeta } from './providers';
 import { uid } from '../lib/id';
+import { haversineKm } from '../lib/geo';
 import {
   buildAlternativePrompt,
   buildDayPrompt,
   buildDaysPrompt,
+  buildNearbyPrompt,
+  maxDetourKm,
+  nearbySchema,
   daysSchema,
   parseDaysResponse,
   buildMealPrompt,
@@ -377,4 +381,31 @@ export async function suggestMeal(
 export async function getPlaceDetails(settings: Settings, placeName: string, city: string): Promise<Stop> {
   const stop = await generateJson(settings, buildPlaceDetailsPrompt(placeName, city, settings.language as Language), singleStopSchema, parseSingle);
   return { ...stop, meal: undefined };
+}
+
+/**
+ * Étapes à proximité, à insérer après `stop` : triées par détour, celles qui s'éloignent trop sont écartées
+ * (on garde au moins la plus proche).
+ */
+export async function suggestNearby(settings: Settings, trip: Trip, day: Day, stop: Stop, exclude: string[]): Promise<(Stop & { detourKm: number })[]> {
+  const idx = day.stops.findIndex((s) => s.id === stop.id);
+  const next = day.stops.slice(idx + 1).find((s) => !s.placeholder) ?? day.end;
+  const raw = await generateJson(settings, buildNearbyPrompt(trip, day, stop, settings.language, exclude), nearbySchema, (text) => {
+    const data = JSON.parse(text) as { suggestions?: unknown[] };
+    const list = (data.suggestions ?? []).map((r) => sanitizeStop(r, () => uid('stop'))).filter((x): x is Stop => !!x);
+    if (!list.length) throw new AiError('BAD_RESPONSE', 'aucune suggestion exploitable');
+    return list;
+  });
+  const lower = new Set(exclude.map((n) => n.toLowerCase()));
+  const scored = raw
+    .filter((s) => !lower.has(s.name.toLowerCase()))
+    .map((s) => ({
+      ...s,
+      meal: s.meal && s.category !== 'cafe' ? s.meal : undefined,
+      detourKm: next ? Math.max(0, haversineKm(stop, s) + haversineKm(s, next) - haversineKm(stop, next)) : haversineKm(stop, s),
+    }))
+    .sort((a, b) => a.detourKm - b.detourKm);
+  const limit = maxDetourKm(trip.mode === 'roadtrip' ? 'car' : trip.options.transport) * 1.5;
+  const ok = scored.filter((s) => s.detourKm <= limit);
+  return ok.length ? ok : scored.slice(0, 1);
 }

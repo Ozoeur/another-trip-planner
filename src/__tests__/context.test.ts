@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeNormals, weatherIsStale, weatherLook, weatherPromptLine } from '../services/weather';
 import { holidayPromptLine } from '../services/holidays';
-import { buildDayPrompt, buildDaysPrompt, parseDaysResponse, parsePartial, planBatches } from '../services/prompts';
+import { buildDayPrompt, buildDaysPrompt, buildNearbyPrompt, parseDaysResponse, parsePartial, planBatches } from '../services/prompts';
 import { thinkingFor } from '../services/gemini';
 import { checkOpening } from '../lib/opening';
 import { DEFAULT_OPTIONS } from '../lib/storage';
@@ -145,5 +145,20 @@ describe('vitesse et ergonomie', () => {
     expect(p).toContain('Castelo de São Jorge');
     expect(p).toContain('TRAVELLER\'S REQUEST');
     expect(p).toContain('plus de nature');
+  });
+});
+
+describe('étape à proximité', () => {
+  it('prompt : étape suivante, détour maximal, jour et exclusions', () => {
+    const t = trip();
+    const a = { id: 'a', name: 'Sé de Lisboa', description: '', lat: 38.7097, lng: -9.1334, category: 'landmark' as const, durationMin: 45, time: '10:00' };
+    const b = { id: 'b', name: 'Miradouro de Santa Luzia', description: '', lat: 38.7118, lng: -9.1303, category: 'viewpoint' as const, durationMin: 30, time: '11:00' };
+    t.days[0] = { ...t.days[0], stops: [a, b] };
+    const p = buildNearbyPrompt(t, t.days[0], a, 'fr', ['Castelo de São Jorge']);
+    expect(p).toContain('Suggest 3');
+    expect(p).toContain('Miradouro de Santa Luzia');
+    expect(p).toContain('2.5 km of detour');
+    expect(p).toContain('Monday 2026-12-07');
+    expect(p).toContain('Castelo de São Jorge');
   });
 });

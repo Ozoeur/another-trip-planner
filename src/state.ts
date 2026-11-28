@@ -20,7 +20,7 @@ import { addDays } from './lib/time';
 import { insertMealPlaceholders, optimizeStops } from './lib/route';
 import { routeDay } from './services/routing';
 import { fetchOpeningHours } from './services/openingHours';
-import { AiError, generateAlternative, generateDay, generateDays, getPlaceDetails, suggestMeal } from './services/gemini';
+import { AiError, generateAlternative, generateDay, generateDays, getPlaceDetails, suggestMeal, suggestNearby } from './services/gemini';
 import { parsePartial, planBatches, sanitizeStop, type ParsedDay } from './services/prompts';
 import { enrichDays, needsContext } from './services/dayContext';
 import { makeT, type MessageKey } from './i18n';
@@ -571,6 +571,36 @@ export function useAppState() {
     [editStop, toast, errorMessage],
   );
 
+  /** « Ajouter une étape après » : étape choisie (jour, étape), suggestions à proximité. */
+  const [nearbyFor, setNearbyFor] = useState<{ dayIndex: number; stopId: string } | null>(null);
+  const loadNearby = useCallback(
+    async (index: number, stopId: string) => {
+      const cur = tripRef.current;
+      const day = cur?.days[index];
+      const stop = day?.stops.find((s) => s.id === stopId);
+      if (!cur || !day || !stop) return [];
+      try {
+        return await suggestNearby(settingsRef.current, cur, day, stop, exclusionsFor(cur, visitedRef.current, -1));
+      } catch (err) {
+        toast(errorMessage(err), { tone: 'error' });
+        return null;
+      }
+    },
+    [toast, errorMessage],
+  );
+  const insertAfter = useCallback(
+    (index: number, afterId: string, stop: Stop) => {
+      updateDay(index, (d) => {
+        const i = d.stops.findIndex((s) => s.id === afterId);
+        const stops = [...d.stops];
+        stops.splice(i + 1, 0, { ...stop, id: uid('stop') });
+        return { ...d, stops };
+      });
+      toast(t('nearby.added', { name: stop.name }));
+    },
+    [updateDay, toast, t],
+  );
+
   const fillMealWithAi = useCallback(
     async (index: number, stopId: string) => {
       const cur = tripRef.current;
@@ -716,6 +746,10 @@ export function useAppState() {
     cancelGeneration,
     togglePin,
     redoTrip,
+    nearbyFor,
+    setNearbyFor,
+    loadNearby,
+    insertAfter,
     setTripDates,
     busyStopId,
     busyDay,

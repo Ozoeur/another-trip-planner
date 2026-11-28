@@ -120,14 +120,22 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
           `<div style="padding:12px 14px"><div style="font-size:13px;color:var(--label-2)">${esc(s.time ?? '')}</div><strong style="font-size:16px">${esc(
             s.name,
           )}</strong>${s.description ? `<p style="margin:4px 0 0;font-size:14px;color:var(--label-2)">${esc(s.description)}</p>` : ''}${
-            showPills ? `<button type="button" class="atp-popup-link" style="margin-top:8px;min-height:36px;font-weight:600;color:var(--accent)">${esc(t('map.showInList'))}</button>` : ''
+            !s.placeholder
+              ? `<button type="button" class="atp-popup-nearby" style="display:block;margin-top:8px;min-height:36px;font-weight:600;color:var(--accent)">+ ${esc(t('nearby.action'))}</button>`
+              : ''
+          }${
+            showPills ? `<button type="button" class="atp-popup-link" style="display:block;min-height:36px;font-weight:600;color:var(--accent)">${esc(t('map.showInList'))}</button>` : ''
           }</div>`,
         )
         .on('click', () => setSelectedStopId(s.id))
         .on('popupopen', (e) => {
+          const el = e.popup.getElement();
+          el?.querySelector('.atp-popup-nearby')?.addEventListener('click', () => {
+            m.closePopup();
+            app.setNearbyFor({ dayIndex: Math.min(dayIndex, trip.days.length - 1), stopId: s.id });
+          });
           // Carte plein écran (mobile) : retour à l'étape dans l'itinéraire.
-          e.popup
-            .getElement()
+          el
             ?.querySelector('.atp-popup-link')
             ?.addEventListener('click', () => {
               setSelectedStopId(s.id);

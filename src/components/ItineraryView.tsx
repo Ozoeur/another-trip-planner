@@ -463,6 +463,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
               label={t('it.more')}
               trigger={<IconMore size={22} />}
               items={[
+                { label: t('nearby.action'), icon: <IconPlus size={18} />, onSelect: () => app.setNearbyFor({ dayIndex: dayIdx, stopId: stop.id }) },
                 { label: stop.pinned ? t('it.unpin') : t('it.pin'), icon: <IconPin size={18} />, onSelect: () => app.togglePin(dayIdx, stop.id) },
                 { label: t('it.showOnMap'), icon: <IconMap size={18} />, onSelect: () => (app.setSelectedStopId(stop.id), app.setTab('map')) },
                 { label: t('common.edit'), icon: <IconPencil size={18} />, onSelect: onEdit },
