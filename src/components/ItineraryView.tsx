@@ -8,12 +8,16 @@ import { appleMapsLink, googleMapsLinks } from '../lib/links';
 import { dayFinishMinutes, dayPoints, totalDriveMinutes, totalKm } from '../lib/route';
 import { formatDate, formatDuration, fromMinutes, toMinutes } from '../lib/time';
 import { findPlaceImage } from '../services/wiki';
+import { checkOpening, isOpeningProblem, type OpeningStatus } from '../lib/opening';
 import {
   CategoryIcon,
   IconArrowDown,
   IconArrowUp,
   IconBed,
   IconCheckCircle,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClock,
   IconExternal,
   IconFlag,
   IconHistory,
@@ -36,28 +40,96 @@ import { AddStopSheet } from './AddStopSheet';
 
 export function DayPills({ trip, index, onChange }: { trip: Trip; index: number; onChange: (i: number) => void }) {
   const { t, lang } = useI18n();
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  const update = () => {
+    const el = scroller.current;
+    if (!el) return;
+    setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+
+  // Le jour actif reste visible (changement de jour, génération en cours…).
+  useEffect(() => {
+    const el = scroller.current;
+    const active = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el && active) {
+      const target = active.offsetLeft - el.clientWidth / 2 + active.offsetWidth / 2;
+      el.scrollTo({ left: target, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+    update();
+  }, [index, trip.days.length]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    // Molette verticale de la souris -> défilement horizontal.
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      ro.disconnect();
+    };
+  }, []);
+
   if (trip.days.length < 2) return null;
+  const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.7, behavior: 'smooth' });
+  const arrow = 'absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-accent shadow-[0_2px_8px_rgba(0,0,0,0.18)] [@media(pointer:fine)]:flex';
+
   return (
-    <div role="tablist" aria-label="Jours" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-      {trip.days.map((d, i) => {
-        const active = i === index;
-        return (
-          <button
-            key={d.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(i)}
-            className={cx(
-              'flex min-h-[44px] shrink-0 flex-col items-center justify-center rounded-full px-4 text-[15px] font-semibold transition-colors',
-              active ? 'bg-label text-[color:var(--bg)]' : 'bg-surface text-label',
-            )}
-          >
-            <span className="leading-tight">{t('plan.day', { n: i + 1 })}</span>
-            {d.date && <span className={cx('text-[11px] leading-tight font-normal', active ? 'opacity-80' : 'text-label-2')}>{formatDate(d.date, lang)}</span>}
-          </button>
-        );
-      })}
+    <div className="relative -mx-4">
+      {edges.left && (
+        <button type="button" aria-label={t('it.prevDays')} onClick={() => page(-1)} className={cx(arrow, 'left-2')}>
+          <IconChevronLeft size={18} />
+        </button>
+      )}
+      <div
+        ref={scroller}
+        role="tablist"
+        aria-label={t('it.days')}
+        onScroll={update}
+        className="flex snap-x gap-2 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={{
+          maskImage: `linear-gradient(to right, ${edges.left ? 'transparent 0, #000 40px' : '#000 0'}, ${edges.right ? '#000 calc(100% - 40px), transparent 100%' : '#000 100%'})`,
+          WebkitMaskImage: `linear-gradient(to right, ${edges.left ? 'transparent 0, #000 40px' : '#000 0'}, ${edges.right ? '#000 calc(100% - 40px), transparent 100%' : '#000 100%'})`,
+        }}
+      >
+        {trip.days.map((d, i) => {
+          const active = i === index;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(i)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' && i < trip.days.length - 1) onChange(i + 1);
+                if (e.key === 'ArrowLeft' && i > 0) onChange(i - 1);
+              }}
+              className={cx(
+                'flex min-h-[44px] shrink-0 snap-start flex-col items-center justify-center rounded-full px-4 text-[15px] font-semibold transition-colors',
+                active ? 'bg-label text-[color:var(--bg)]' : 'bg-surface text-label',
+              )}
+            >
+              <span className="leading-tight">{t('plan.day', { n: i + 1 })}</span>
+              {d.date && <span className={cx('text-[11px] leading-tight font-normal', active ? 'opacity-80' : 'text-label-2')}>{formatDate(d.date, lang)}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {edges.right && (
+        <button type="button" aria-label={t('it.nextDays')} onClick={() => page(1)} className={cx(arrow, 'right-2')}>
+          <IconChevronRight size={18} />
+        </button>
+      )}
     </div>
   );
 }
@@ -74,6 +146,60 @@ function usePlaceImage(stop: Stop) {
     };
   }, [stop.name, stop.lat, stop.lng, stop.placeholder, stop.imageUrl, lang]);
   return url;
+}
+
+/** Statut d'ouverture de chaque étape du jour, recalculé quand les horaires changent. */
+function useDayOpening(day: Day): Record<string, OpeningStatus | null> {
+  const [statuses, setStatuses] = useState<Record<string, OpeningStatus | null>>({});
+  const key = JSON.stringify([day.date, day.stops.map((s) => [s.id, s.openingHours, s.time, s.durationMin])]);
+  useEffect(() => {
+    let alive = true;
+    const withHours = day.stops.filter((s) => s.openingHours);
+    if (!withHours.length) {
+      setStatuses({});
+      return;
+    }
+    Promise.all(withHours.map(async (s) => [s.id, await checkOpening(s.openingHours!, day.date, s.time, s.durationMin, s.lat, s.lng)] as const))
+      .then((entries) => alive && setStatuses(Object.fromEntries(entries)))
+      .catch(() => alive && setStatuses({}));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return statuses;
+}
+
+function OpeningBadge({ status, expanded }: { status?: OpeningStatus | null; expanded: boolean }) {
+  const { t } = useI18n();
+  if (!status) return null;
+  let text: string | null = null;
+  let tone = 'text-label-2';
+  if (status.kind === 'closed-day') {
+    text = t('oh.closedDay');
+    tone = 'text-danger';
+  } else if (status.kind === 'closed-at-time') {
+    text = status.opensAt ? t('oh.closedOpensAt', { time: status.opensAt }) : t('oh.closedAt');
+    tone = 'text-danger';
+  } else if (status.kind === 'closes-early') {
+    text = t('oh.closesEarly', { time: status.closesAt ?? '' });
+    tone = 'text-warning';
+  }
+  if (!text && !expanded) return null;
+  return (
+    <div className="px-3.5 pt-1.5 text-[13px]">
+      {text && (
+        <p className={cx('flex items-center gap-1.5 font-semibold', tone)} role="status">
+          <IconClock size={14} /> {text}
+        </p>
+      )}
+      {expanded && (
+        <p className="mt-0.5 text-label-2">
+          {t('oh.hours')} : <span className="font-mono text-[12px]">{status.hours}</span>
+        </p>
+      )}
+    </div>
+  );
 }
 
 const railColor: Record<Leg['transport'], string> = {
@@ -130,9 +256,10 @@ interface StopCardProps {
   dayIdx: number;
   onEdit: () => void;
   onPickMeal: () => void;
+  opening?: OpeningStatus | null;
 }
 
-function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal }: StopCardProps) {
+function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal, opening }: StopCardProps) {
   const { t, lang } = useI18n();
   const trip = app.trip!;
   const day = trip.days[dayIdx];
@@ -193,6 +320,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal 
           className={cx(
             'relative mb-1 ml-1 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[14px] bg-surface transition-shadow',
             selected && 'ring-2 ring-accent',
+            !selected && isOpeningProblem(opening) && 'ring-1 ring-danger/50',
             busy && 'opacity-60',
             isVisited && 'opacity-75',
           )}
@@ -236,6 +364,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal 
               {stop.description}
             </p>
           )}
+          <OpeningBadge status={opening} expanded={expanded} />
           <div className="flex items-center justify-end gap-0.5 px-1.5 pt-1 pb-1" onClick={(e) => e.stopPropagation()}>
             <IconButton
               label={isVisited ? t('it.visitedDone') : t('it.markVisited')}
@@ -266,7 +395,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal 
   );
 }
 
-function DaySummary({ trip, day }: { trip: Trip; day: Day }) {
+function DaySummary({ trip, day, opening }: { trip: Trip; day: Day; opening: Record<string, OpeningStatus | null> }) {
   const { t, lang } = useI18n();
   const real = day.stops.filter((s) => !s.placeholder);
   const drive = totalDriveMinutes(day);
@@ -280,6 +409,9 @@ function DaySummary({ trip, day }: { trip: Trip; day: Day }) {
   if (trip.mode === 'roadtrip' && drive > trip.options.maxDriveHours * 60)
     warnings.push(t('it.warn.drive', { time: formatDuration(drive, lang), max: trip.options.maxDriveHours }));
   if (finish !== null && end !== null && finish > end + 30) warnings.push(t('it.warn.late', { time: fromMinutes(finish), end: trip.options.dayEnd }));
+  const closed = Object.values(opening).filter(isOpeningProblem).length;
+  if (closed) warnings.push(t('it.warn.closed', { n: closed }));
+  if (!day.date && day.stops.some((s) => s.openingHours)) warnings.push(t('it.warn.noDate'));
 
   return (
     <div className="mb-5">
@@ -320,6 +452,8 @@ function DaySummary({ trip, day }: { trip: Trip; day: Day }) {
   );
 }
 
+const EMPTY_DAY: Day = { id: '', stops: [] };
+
 export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVisited: () => void }) {
   const { t } = useI18n();
   const { trip, dayIndex, progress } = app;
@@ -327,6 +461,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
   const [adding, setAdding] = useState<{ replaceId?: string; meal?: boolean } | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const opening = useDayOpening(trip?.days[Math.min(dayIndex, trip.days.length - 1)] ?? EMPTY_DAY);
 
   if (!trip) {
     return (
@@ -399,7 +534,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
         </div>
       ) : (
         <>
-          <DaySummary trip={trip} day={day} />
+          <DaySummary trip={trip} day={day} opening={opening} />
           {day.stops.length === 0 ? (
             <div className="rounded-[14px] bg-surface p-6 text-center">
               <p className="text-label-2">{t('it.dayEmpty')}</p>
@@ -424,6 +559,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
                     dayIdx={idx}
                     onEdit={() => setEditing(s)}
                     onPickMeal={() => setAdding({ replaceId: s.id, meal: true })}
+                    opening={opening[s.id]}
                   />
                 </div>
               ))}

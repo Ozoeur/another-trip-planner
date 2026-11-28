@@ -26,6 +26,7 @@ Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMa
 - Proposer une alternative, modifier (durée, heure imposée, catégorie, prix), réordonner (glisser-déposer ou Monter / Descendre), retirer avec possibilité d'annuler, ajouter une étape par recherche.
 - Lieux visités, classés par ville : l'IA ne les propose plus.
 - **Ouvrir l'itinéraire du jour dans Google Maps ou Plans** (Apple Maps) pour la navigation GPS, gratuitement et sans clé.
+- **Horaires d'ouverture** : l'IA reçoit le jour de la semaine et doit placer chaque visite pendant les heures d'ouverture. Les vrais horaires OpenStreetMap (via Overpass, gratuit) sont ensuite vérifiés : « Fermé ce jour-là », « Fermé à l'heure prévue · ouvre à 10:00 », « Ferme à 17:00, avant la fin de la visite ». Pensez à indiquer une date de début.
 - Photos des lieux via Wikipédia.
 - Voyages enregistrés sur l'appareil, avec export et import JSON.
 - Français et anglais ; mode clair, sombre ou automatique.
@@ -87,6 +88,8 @@ api/llm.ts              fonction Vercel : relais vers Groq et Cerebras
   services/routing.ts   trajets OSRM (FOSSGIS), estimation si indisponible
   services/nominatim.ts recherche de lieux OpenStreetMap
   services/wiki.ts      photos Wikipédia
+  services/openingHours.ts horaires OpenStreetMap (Overpass)
+  lib/opening.ts        ouvert / fermé à l'heure prévue (bibliothèque opening_hours)
   components/           interface (onglets, feuilles modales, carte Leaflet)
 ```
 

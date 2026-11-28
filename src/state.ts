@@ -19,6 +19,7 @@ import { uid } from './lib/id';
 import { addDays } from './lib/time';
 import { insertMealPlaceholders, optimizeStops } from './lib/route';
 import { routeDay } from './services/routing';
+import { fetchOpeningHours } from './services/openingHours';
 import { AiError, generateAlternative, generateDay, getPlaceDetails, suggestMeal } from './services/gemini';
 import { makeT, type MessageKey } from './i18n';
 
@@ -143,6 +144,39 @@ export function useAppState() {
   useEffect(() => {
     if (needsRoute) reroute(Math.min(dayIndex, (tripRef.current?.days.length ?? 1) - 1));
   }, [needsRoute, dayIndex, trip?.id, reroute]);
+
+  // Horaires d'ouverture OSM des étapes du jour affiché (une requête Overpass par jour).
+  const ohInFlight = useRef(new Set<string>());
+  const [ohRetry, setOhRetry] = useState(0);
+  const ohPending = currentDay?.stops.filter((st) => !st.placeholder && !st.ohChecked) ?? [];
+  const ohSignature = ohPending.map((st) => st.id).join(',');
+  useEffect(() => {
+    const cur = tripRef.current;
+    const idx = Math.min(dayIndex, (cur?.days.length ?? 1) - 1);
+    const day = cur?.days[idx];
+    if (!cur || !day || progress) return;
+    const todo = day.stops.filter((st) => !st.placeholder && !st.ohChecked && !ohInFlight.current.has(st.id));
+    if (!todo.length) return;
+    todo.forEach((st) => ohInFlight.current.add(st.id));
+    fetchOpeningHours(todo.map(({ id, name, lat, lng }) => ({ id, name, lat, lng })))
+      .then((found) =>
+        setTripState((latest) => {
+          if (!latest || latest.id !== cur.id) return latest;
+          return {
+            ...latest,
+            days: latest.days.map((d) => ({
+              ...d,
+              stops: d.stops.map((st) => (st.id in found && !st.ohChecked ? { ...st, openingHours: found[st.id], ohChecked: true } : st)),
+            })),
+          };
+        }),
+      )
+      .catch(() => {
+        // Overpass occupé : nouvel essai dans 20 s (5 fois au plus).
+        if (ohRetry < 5) setTimeout(() => setOhRetry((n) => n + 1), 20000);
+      })
+      .finally(() => todo.forEach((st) => ohInFlight.current.delete(st.id)));
+  }, [ohSignature, dayIndex, trip?.id, progress, ohRetry]);
 
   const updateDay = useCallback(
     (index: number, fn: (d: Day) => Day) => {
@@ -314,7 +348,16 @@ export function useAppState() {
   );
 
   const editStop = useCallback(
-    (index: number, stop: Stop) => updateDay(index, (d) => ({ ...d, stops: d.stops.map((s) => (s.id === stop.id ? stop : s)) })),
+    (index: number, stop: Stop) =>
+      updateDay(index, (d) => ({
+        ...d,
+        stops: d.stops.map((s) => {
+          if (s.id !== stop.id) return s;
+          // Lieu différent : il faudra rechercher ses horaires.
+          const moved = s.name !== stop.name || s.lat !== stop.lat || s.lng !== stop.lng;
+          return moved ? { ...stop, ohChecked: false, openingHours: undefined } : stop;
+        }),
+      })),
     [updateDay],
   );
 

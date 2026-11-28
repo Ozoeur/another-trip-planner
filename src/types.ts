@@ -56,6 +56,10 @@ export interface Stop {
   leg?: Leg;
   /** Heure d'arrivée calculée ("HH:MM"). */
   time?: string;
+  /** Horaires d'ouverture OpenStreetMap (null : introuvables). */
+  openingHours?: string | null;
+  /** true une fois les horaires recherchés. */
+  ohChecked?: boolean;
 }
 
 export interface Day {

@@ -85,6 +85,11 @@ export const IconChevronRight = (p: P) => (
     <path d="m9 6 6 6-6 6" />
   </svg>
 );
+export const IconChevronLeft = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m15 6-6 6 6 6" />
+  </svg>
+);
 export const IconSparkles = (p: P) => (
   <svg {...base(p)}>
     <path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.5l-1.8-5.9-5.7-1.8L10.2 9z" />

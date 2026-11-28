@@ -155,6 +155,11 @@ export function buildDayPrompt({ trip, dayIndex, language, exclude }: DayPromptI
   if (o.interests.length) lines.push(`Favour these interests: ${interestText(o.interests)}.`);
   lines.push(mealInstructions(o));
   lines.push(
+    weekday
+      ? `OPENING HOURS: every stop must be open on ${weekday} at its planned arrival time and for the whole visit (many museums close on Mondays or Tuesdays, markets run on specific days, churches close at lunchtime). Never schedule a visit after closing time; reorder or replace instead.`
+      : `OPENING HOURS: the date is unknown, so prefer places open every day, and schedule every visit within usual opening hours.`,
+  );
+  lines.push(
     `Do NOT include the start or end lodging in "stops". Every stop must have accurate real-world coordinates and a realistic visit duration. Times must be in chronological order.`,
   );
   if (exclude.length) {
@@ -177,6 +182,9 @@ export function buildAlternativePrompt(trip: Trip, day: Day, stop: Stop, languag
     prev ? `Previous point: ${placeText(prev)}.` : '',
     next ? `Next point: ${placeText(next)}.` : '',
     `It must be geographically close to these points so the route stays logical.`,
+    day.date
+      ? `It must be open on ${weekdayName(day.date, 'en')} ${day.date} from ${stop.time ?? 'the planned time'} for about ${stop.durationMin} minutes.`
+      : `It must be open around ${stop.time ?? 'the planned time'} on most days.`,
     isMeal
       ? `It must be a restaurant suitable for ${MEAL_NAME[stop.meal!]}, price range ${priceText(o.priceLevels)}; set meal to "${stop.meal}" and priceLevel.`
       : `It should be of a similar kind or match these interests: ${interestText(o.interests) || 'general sightseeing'}. Set meal to "none".`,
