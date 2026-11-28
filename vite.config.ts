@@ -57,7 +57,14 @@ export default defineConfig({
       workbox: {
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
+        // La bibliothèque des horaires (700 Ko) n'est utile qu'après une génération : pas de préchargement.
+        globIgnores: ['**/opening_hours*.js'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/opening_hours[^/]*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'lazy-libs', expiration: { maxEntries: 5 } },
+          },
           {
             urlPattern: /^https:\/\/[abc]?\.?tile\.openstreetmap\.org\//,
             handler: 'CacheFirst',

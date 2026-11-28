@@ -21,7 +21,7 @@ import { insertMealPlaceholders, optimizeStops } from './lib/route';
 import { routeDay } from './services/routing';
 import { fetchOpeningHours } from './services/openingHours';
 import { AiError, generateAlternative, generateDay, generateDays, getPlaceDetails, suggestMeal } from './services/gemini';
-import { planBatches, type ParsedDay } from './services/prompts';
+import { parsePartial, planBatches, sanitizeStop, type ParsedDay } from './services/prompts';
 import { enrichDays, needsContext } from './services/dayContext';
 import { makeT, type MessageKey } from './i18n';
 
@@ -55,6 +55,43 @@ const emptyDraft = (options: TripOptions): Draft => ({
   options,
 });
 
+const DRAFT_KEY = 'atp.draft.v1';
+/** Le voyage en cours de saisie est gardé d'une visite à l'autre. */
+function loadDraft(): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Draft | null;
+    if (!d || (d.mode !== 'base' && d.mode !== 'roadtrip')) return null;
+    // Une date passée n'a plus de sens : on la retire.
+    const today = new Date().toISOString().slice(0, 10);
+    return { ...d, options: mergeOptions(d.options), startDate: d.startDate && d.startDate >= today ? d.startDate : '', roadDays: d.roadDays?.length ? d.roadDays : [{}] };
+  } catch {
+    return null;
+  }
+}
+function saveDraft(d: Draft) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+  } catch {
+    /* stockage indisponible */
+  }
+}
+
+/** Brouillon pré-rempli à partir d'un voyage existant (« Refaire un voyage similaire »). */
+export function draftFromTrip(tr: Trip): Draft {
+  const home = tr.days[0]?.start;
+  return {
+    mode: tr.mode,
+    city: tr.city ?? '',
+    cityPlace: tr.mode === 'base' && home ? { ...home, name: tr.city ?? home.name } : undefined,
+    cityBounds: tr.cityBounds,
+    lodging: tr.lodging,
+    numDays: tr.days.length,
+    startDate: '',
+    roadDays: tr.mode === 'roadtrip' ? tr.days.map((d) => ({ start: d.start, end: d.end })) : [{}],
+    options: mergeOptions(tr.options),
+  };
+}
+
 /** Clé "ville" pour les lieux visités. */
 export function cityKeyFor(trip: Trip, day?: Day, stop?: Stop): string {
   if (trip.mode === 'base') return trip.city ?? '';
@@ -79,13 +116,19 @@ export function useAppState() {
   const [trips, setTrips] = useState<Trip[]>(loadTrips);
   const [visited, setVisited] = useState<VisitedPlaces>(loadVisited);
   const [trip, setTripState] = useState<Trip | null>(loadCurrent);
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(loadSettings().defaults));
+  const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? emptyDraft(loadSettings().defaults));
   const [tab, setTab] = useState<Tab>(() => (loadCurrent() ? 'itinerary' : 'plan'));
   const [dayIndex, setDayIndex] = useState(0);
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busyStopId, setBusyStopId] = useState<string | null>(null);
   const [busyDay, setBusyDay] = useState<number | null>(null);
+  /** Génération en cours : étape et étapes déjà reçues (aperçu en direct). */
+  const [generation, setGeneration] = useState<{
+    days: number[];
+    phase: 'context' | 'ai' | 'route';
+    preview: Record<number, { theme?: string; stops: Stop[] }>;
+  } | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const t = useMemo(() => makeT(settings.language), [settings.language]);
@@ -100,6 +143,7 @@ export function useAppState() {
   useEffect(() => void saveTrips(trips), [trips]);
   useEffect(() => void saveVisited(visited), [visited]);
   useEffect(() => void saveCurrent(trip), [trip]);
+  useEffect(() => saveDraft(draft), [draft]);
 
   const toast = useCallback((message: string, extra?: Partial<Toast>) => {
     const id = Date.now() + Math.random();
@@ -148,15 +192,22 @@ export function useAppState() {
     if (needsRoute) reroute(Math.min(dayIndex, (tripRef.current?.days.length ?? 1) - 1));
   }, [needsRoute, dayIndex, trip?.id, reroute]);
 
-  // Horaires d'ouverture OSM des étapes du jour affiché (une requête Overpass par jour).
+  // Horaires d'ouverture OSM : d'abord le jour affiché, puis les autres en arrière-plan
+  // (une requête Overpass à la fois), pour qu'ils soient prêts quand on change de jour.
   const ohInFlight = useRef(new Set<string>());
   const [ohRetry, setOhRetry] = useState(0);
-  const ohPending = currentDay?.stops.filter((st) => !st.placeholder && !st.ohChecked) ?? [];
-  const ohSignature = ohPending.map((st) => st.id).join(',');
+  const pendingOf = (d?: Day) => d?.stops.filter((st) => !st.placeholder && !st.ohChecked) ?? [];
+  const ohTarget = (() => {
+    if (!trip) return -1;
+    const cur = Math.min(dayIndex, trip.days.length - 1);
+    if (pendingOf(trip.days[cur]).length) return cur;
+    const order = trip.days.map((_, i) => i).sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur));
+    return order.find((i) => pendingOf(trip.days[i]).length) ?? -1;
+  })();
+  const ohSignature = ohTarget >= 0 ? `${ohTarget}:${pendingOf(trip?.days[ohTarget]).map((st) => st.id).join(',')}` : '';
   useEffect(() => {
     const cur = tripRef.current;
-    const idx = Math.min(dayIndex, (cur?.days.length ?? 1) - 1);
-    const day = cur?.days[idx];
+    const day = cur?.days[ohTarget];
     if (!cur || !day || progress) return;
     const todo = day.stops.filter((st) => !st.placeholder && !st.ohChecked && !ohInFlight.current.has(st.id));
     if (!todo.length) return;
@@ -179,7 +230,7 @@ export function useAppState() {
         if (ohRetry < 5) setTimeout(() => setOhRetry((n) => n + 1), 20000);
       })
       .finally(() => todo.forEach((st) => ohInFlight.current.delete(st.id)));
-  }, [ohSignature, dayIndex, trip?.id, progress, ohRetry]);
+  }, [ohSignature, trip?.id, progress, ohRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Météo et jours fériés des journées affichées (voyage ouvert, prévision périmée).
   const ctxInFlight = useRef<string | null>(null);
@@ -221,10 +272,12 @@ export function useAppState() {
 
   /* ---------- Génération ---------- */
 
-  /** Applique une journée générée : repas vides, ordre optimisé, trajets. */
+  /** Applique une journée générée : étapes épinglées, repas vides, ordre optimisé, trajets. */
   const finishDay = useCallback(async (working: Trip, index: number, res: ParsedDay): Promise<Day> => {
     const tr = makeT(settingsRef.current.language);
-    let stops = res.stops;
+    const cur = working.days[index];
+    const kept = cur.stops.filter((st) => st.pinned);
+    let stops = [...kept, ...res.stops.filter((st) => !kept.some((k) => k.name.toLowerCase() === st.name.toLowerCase()))];
     if (!working.options.aiFillsMeals) {
       stops = insertMealPlaceholders(stops, working.options, () => uid('meal'), {
         breakfast: tr('opt.breakfast'),
@@ -232,20 +285,23 @@ export function useAppState() {
         dinner: tr('opt.dinner'),
       });
     }
-    const cur = working.days[index];
     const end = cur.end ?? res.suggestedEnd;
     stops = optimizeStops(stops, cur.start, end);
     const newDay: Day = { ...cur, end, theme: res.theme, stops, generatedAt: Date.now() };
     return routeDay(newDay, working.options, working.options.transport, working.mode === 'roadtrip');
   }, []);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const cancelGeneration = useCallback(() => abortRef.current?.abort(), []);
+
   /**
    * Génère plusieurs journées en un seul appel IA quand c'est possible (économise le quota).
-   * Les journées absentes de la réponse sont regénérées une par une.
+   * Les étapes s'affichent au fil de la réponse ; les journées absentes sont regénérées une par une.
    */
   const runBatch = useCallback(
-    async (base: Trip, indices: number[]): Promise<Trip> => {
+    async (base: Trip, indices: number[], extra: { instructions?: string } = {}): Promise<Trip> => {
       const s = settingsRef.current;
+      const signal = abortRef.current?.signal;
       let working = base;
       // Roadtrip : le départ reprend l'arrivée de la veille.
       if (working.mode === 'roadtrip') {
@@ -254,20 +310,44 @@ export function useAppState() {
         working = { ...working, days };
       }
       // Météo et jours fériés d'abord : l'IA en tient compte.
+      setGeneration({ days: indices, phase: 'context', preview: {} });
       const enriched = await enrichDays(working.days, indices).catch(() => working.days);
       working = { ...working, days: enriched };
+      if (signal?.aborted) throw new AiError('ABORTED');
+      setGeneration({ days: indices, phase: 'ai', preview: {} });
       const exclude = exclusionsFor(working, visitedRef.current, indices);
-      const onFallback = (label: string) => toast(t('toast.fallback', { name: label }));
-      const results = await generateDays(s, working, indices, exclude, onFallback);
+      const makeId = (() => {
+        let n = 0;
+        return () => `preview-${n++}`;
+      })();
+      const opts = {
+        signal,
+        instructions: extra.instructions,
+        onFallback: (label: string) => toast(t('toast.fallback', { name: label })),
+        onText: (text: string) => {
+          const parts = parsePartial(text);
+          const preview: Record<number, { theme?: string; stops: Stop[] }> = {};
+          parts.forEach((p, pos) => {
+            const i = indices[pos];
+            if (i === undefined) return;
+            preview[i] = { theme: p.theme, stops: p.stops.map((r) => sanitizeStop(r, makeId)).filter((x): x is Stop => !!x) };
+          });
+          setGeneration((g) => (g && g.phase === 'ai' ? { ...g, preview } : g));
+        },
+      };
+      const results = await generateDays(s, working, indices, exclude, opts);
       for (const i of indices) {
-        if (!results.has(i)) results.set(i, await generateDay(s, working, i, exclude, onFallback));
+        if (!results.has(i)) results.set(i, await generateDay(s, working, i, exclude, opts));
       }
+      setGeneration((g) => (g ? { ...g, phase: 'route' } : g));
+      // Trajets de toutes les journées en parallèle.
+      const finished = await Promise.all(indices.map((i) => finishDay(working, i, results.get(i)!)));
       const days = [...working.days];
-      for (const i of indices) {
-        days[i] = await finishDay({ ...working, days }, i, results.get(i)!);
+      indices.forEach((i, k) => {
+        days[i] = finished[k];
         // L'arrivée proposée devient le départ du lendemain s'il n'est pas défini.
         if (working.mode === 'roadtrip' && days[i + 1] && !days[i + 1].start && days[i].end) days[i + 1] = { ...days[i + 1], start: days[i].end };
-      }
+      });
       return { ...working, days, updatedAt: Date.now() };
     },
     [t, toast, finishDay],
@@ -303,10 +383,13 @@ export function useAppState() {
       createdAt: now,
       updatedAt: now,
     };
+    abortRef.current = new AbortController();
     setTripState(working);
     setDayIndex(0);
     setSelectedStopId(null);
     setProgress({ done: 0, total: days.length });
+    // L'itinéraire s'affiche tout de suite : les étapes y apparaissent au fil de la réponse.
+    setTab('itinerary');
     let done = 0;
     for (const batch of planBatches(working)) {
       try {
@@ -314,32 +397,51 @@ export function useAppState() {
         done += batch.length;
         setTripState(working);
         setProgress({ done, total: days.length });
-        if (batch[0] === 0) setTab('itinerary');
       } catch (err) {
-        toast(done === 0 ? errorMessage(err) : t('error.partial', { done, total: days.length, reason: errorMessage(err) }), { tone: 'error' });
+        if (err instanceof AiError && err.code === 'ABORTED') toast(t('gen.stopped', { done, total: days.length }));
+        else toast(done === 0 ? errorMessage(err) : t('error.partial', { done, total: days.length, reason: errorMessage(err) }), { tone: 'error' });
         if (done === 0) setTab('plan');
         break;
       }
     }
+    setGeneration(null);
     setProgress(null);
+    abortRef.current = null;
   }, [draft, runBatch, toast, errorMessage, t]);
 
+  /** Régénère une journée : garde les étapes épinglées et suit la consigne éventuelle. */
   const regenerateDay = useCallback(
-    async (index: number) => {
+    async (index: number, instructions?: string) => {
       const cur = tripRef.current;
       if (!cur) return;
+      abortRef.current = new AbortController();
       setBusyDay(index);
       try {
-        const cleared = { ...cur, days: cur.days.map((d, i) => (i === index ? { ...d, stops: [], theme: undefined } : d)) };
-        const next = await runBatch(cleared, [index]);
+        const cleared = {
+          ...cur,
+          days: cur.days.map((d, i) => (i === index ? { ...d, stops: d.stops.filter((st) => st.pinned), theme: undefined } : d)),
+        };
+        const next = await runBatch(cleared, [index], { instructions });
         setTripState(next);
       } catch (err) {
-        toast(errorMessage(err), { tone: 'error' });
+        if (err instanceof AiError && err.code === 'ABORTED') toast(t('gen.stoppedDay'));
+        else toast(errorMessage(err), { tone: 'error' });
       } finally {
+        setGeneration(null);
         setBusyDay(null);
+        abortRef.current = null;
       }
     },
-    [runBatch, toast, errorMessage],
+    [runBatch, toast, errorMessage, t],
+  );
+
+  const togglePin = useCallback(
+    (index: number, stopId: string) =>
+      setTrip((tr) => ({
+        ...tr,
+        days: tr.days.map((d, i) => (i === index ? { ...d, stops: d.stops.map((st) => (st.id === stopId ? { ...st, pinned: !st.pinned } : st)) } : d)),
+      })),
+    [setTrip],
   );
 
   /* ---------- Actions sur les étapes ---------- */
@@ -525,6 +627,15 @@ export function useAppState() {
     setTab('itinerary');
   }, []);
 
+  const redoTrip = useCallback(
+    (tr: Trip) => {
+      setDraft(draftFromTrip(tr));
+      setTab('plan');
+      toast(t('trips.redo.done'));
+    },
+    [toast, t],
+  );
+
   const deleteTrip = useCallback((id: string) => setTrips((ts) => ts.filter((x) => x.id !== id)), []);
 
   const renameTrip = useCallback(
@@ -578,6 +689,10 @@ export function useAppState() {
     selectedStopId,
     setSelectedStopId,
     progress,
+    generation,
+    cancelGeneration,
+    togglePin,
+    redoTrip,
     busyStopId,
     busyDay,
     toasts,

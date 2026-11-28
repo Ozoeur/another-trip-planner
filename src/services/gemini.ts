@@ -17,7 +17,16 @@ import {
   type ParsedDay,
 } from './prompts';
 
-export type AiErrorCode = 'NO_KEY' | 'QUOTA' | 'INVALID_KEY' | 'BAD_RESPONSE' | 'NETWORK';
+export type AiErrorCode = 'NO_KEY' | 'QUOTA' | 'INVALID_KEY' | 'BAD_RESPONSE' | 'NETWORK' | 'ABORTED';
+
+export interface CallOptions {
+  /** Prévenu quand on passe au fournisseur suivant. */
+  onFallback?: (label: string) => void;
+  /** Annulation (bouton « Arrêter »). */
+  signal?: AbortSignal;
+  /** Texte reçu au fil de l'eau (Gemini en flux), pour afficher les étapes dès qu'elles arrivent. */
+  onText?: (text: string) => void;
+}
 
 export class AiError extends Error {
   constructor(public code: AiErrorCode, message?: string) {
@@ -79,18 +88,49 @@ export function extractJson(text: string): string {
   return first >= 0 && last > first ? t.slice(first, last + 1) : t;
 }
 
-async function callModel(apiKey: string, model: string, prompt: string, schema: unknown, structured: boolean): Promise<string> {
+/**
+ * Réflexion minimale : pour planifier une journée, la réflexion par défaut des modèles Flash
+ * double ou triple le temps de réponse sans gain visible.
+ */
+export function thinkingFor(model: string): Record<string, unknown> | undefined {
+  if (/gemini-(1\.|2\.0)/.test(model)) return undefined;
+  if (/gemini-2\.5/.test(model)) return /pro/.test(model) ? { thinkingBudget: 128 } : { thinkingBudget: 0 };
+  return { thinkingLevel: /pro/.test(model) ? 'LOW' : 'MINIMAL' };
+}
+/** Modèles qui refusent le réglage de réflexion (mémorisé pour la session). */
+const noThinking = new Set<string>();
+
+async function callModel(apiKey: string, model: string, prompt: string, schema: unknown, structured: boolean, opts: CallOptions = {}): Promise<string> {
   const ai = await client(apiKey);
-  const res = await ai.models.generateContent({
-    model,
-    contents: structured
-      ? prompt
-      : `${prompt}\n\nRespond ONLY with a JSON object that follows this JSON schema (no markdown, no comments):\n${JSON.stringify(schema)}`,
-    config: structured
-      ? { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.7 }
-      : { responseMimeType: 'application/json', temperature: 0.7 },
-  });
-  const text = res.text?.trim();
+  const contents = structured
+    ? prompt
+    : `${prompt}\n\nRespond ONLY with a JSON object that follows this JSON schema (no markdown, no comments):\n${JSON.stringify(schema)}`;
+  const base: Record<string, unknown> = structured
+    ? { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.7 }
+    : { responseMimeType: 'application/json', temperature: 0.7 };
+  if (opts.signal) base.abortSignal = opts.signal;
+  const run = async (config: Record<string, unknown>) => {
+    if (opts.onText) {
+      const stream = await ai.models.generateContentStream({ model, contents, config });
+      let text = '';
+      for await (const chunk of stream) {
+        text += chunk.text ?? '';
+        opts.onText(text);
+      }
+      return text.trim();
+    }
+    const res = await ai.models.generateContent({ model, contents, config });
+    return res.text?.trim() ?? '';
+  };
+  const thinking = noThinking.has(model) ? undefined : thinkingFor(model);
+  let text: string;
+  try {
+    text = await run(thinking ? { ...base, thinkingConfig: thinking } : base);
+  } catch (err) {
+    if (!thinking || opts.signal?.aborted || !/thinking/i.test(errorDetail(err))) throw err;
+    noThinking.add(model); // réglage refusé par ce modèle : on réessaie sans
+    text = await run(base);
+  }
   if (!text) throw new AiError('BAD_RESPONSE', `${model}: réponse vide`);
   return extractJson(text);
 }
@@ -168,26 +208,29 @@ function classifyProvider(err: unknown): AiError {
 
 const isModelMissing = (m: string) => /not found|is not supported|no longer available|does not exist|model_not_found|decommissioned|invalid model/i.test(m);
 
-async function runAttempt(settings: Settings, a: Attempt, prompt: string, schema: unknown): Promise<string> {
+async function runAttempt(settings: Settings, a: Attempt, prompt: string, schema: unknown, opts: CallOptions = {}): Promise<string> {
   if (a.provider === 'gemini') {
     const key = resolveApiKey(settings);
     try {
-      return await callModel(key, a.model, prompt, schema, true);
+      return await callModel(key, a.model, prompt, schema, true, opts);
     } catch (err) {
       const e = classify(err);
-      if (e.code !== 'BAD_RESPONSE' || isModelMissing(e.message)) throw err;
-      return callModel(key, a.model, prompt, schema, false); // schéma refusé : réessai en texte
+      if (e.code !== 'BAD_RESPONSE' || isModelMissing(e.message) || opts.signal?.aborted) throw err;
+      return callModel(key, a.model, prompt, schema, false, opts); // schéma refusé : réessai en texte
     }
   }
   const meta = providerMeta(a.provider);
   const key = settings.providers[a.provider].apiKey.trim();
   try {
-    return extractJson(await chatJson(meta, key, a.model, prompt, schema));
+    const text = extractJson(await chatJson(meta, key, a.model, prompt, schema, opts.signal));
+    opts.onText?.(text);
+    return text;
   } catch (err) {
+    if (opts.signal?.aborted) throw err;
     // Modèle retiré : on prend un modèle disponible chez ce fournisseur.
     if (err instanceof HttpError && (err.status === 404 || isModelMissing(err.message))) {
       const alt = pickProviderModel(meta, await listProviderModels(meta, key));
-      if (alt && alt !== a.model) return extractJson(await chatJson(meta, key, alt, prompt, schema));
+      if (alt && alt !== a.model) return extractJson(await chatJson(meta, key, alt, prompt, schema, opts.signal));
     }
     throw err;
   }
@@ -202,7 +245,7 @@ async function generateJson<T>(
   prompt: string,
   schema: unknown,
   parse: (text: string) => T,
-  onFallback?: (label: string) => void,
+  opts: CallOptions = {},
 ): Promise<T> {
   const chain = buildChain(settings);
   if (!chain.length) throw new AiError('NO_KEY');
@@ -211,10 +254,12 @@ async function generateJson<T>(
   const errors: AiError[] = [];
   for (const [i, a] of ordered.entries()) {
     if (i > 0 && isCoolingDown(a) && errors.length) break; // inutile d'insister : déjà en pause
-    if (i > 0) onFallback?.(`${a.label} (${a.model})`);
+    if (opts.signal?.aborted) throw new AiError('ABORTED');
+    if (i > 0) opts.onFallback?.(`${a.label} (${a.model})`);
     try {
-      return parse(await runAttempt(settings, a, prompt, schema));
+      return parse(await runAttempt(settings, a, prompt, schema, opts));
     } catch (err) {
+      if (opts.signal?.aborted) throw new AiError('ABORTED');
       const e = a.provider === 'gemini' ? classify(err) : classifyProvider(err);
       console.error(`[IA] ${a.label} ${a.model}`, err);
       if (e.code === 'QUOTA') markCooldown(a, `${e.message} ${(err as Error)?.message ?? ''}`);
@@ -288,10 +333,10 @@ export async function generateDay(
   trip: Trip,
   dayIndex: number,
   exclude: string[],
-  onFallback?: (label: string) => void,
+  opts: CallOptions & { instructions?: string } = {},
 ): Promise<ParsedDay> {
-  const prompt = buildDayPrompt({ trip, dayIndex, language: settings.language, exclude });
-  return generateJson(settings, prompt, daySchema, (text) => parseDayResponse(text, () => uid('stop')), onFallback);
+  const prompt = buildDayPrompt({ trip, dayIndex, language: settings.language, exclude, instructions: opts.instructions });
+  return generateJson(settings, prompt, daySchema, (text) => parseDayResponse(text, () => uid('stop')), opts);
 }
 
 /** Plusieurs journées en un seul appel. Renvoie celles qui sont exploitables. */
@@ -300,11 +345,11 @@ export async function generateDays(
   trip: Trip,
   indices: number[],
   exclude: string[],
-  onFallback?: (label: string) => void,
+  opts: CallOptions & { instructions?: string } = {},
 ): Promise<Map<number, ParsedDay>> {
-  if (indices.length === 1) return new Map([[indices[0], await generateDay(settings, trip, indices[0], exclude, onFallback)]]);
+  if (indices.length === 1) return new Map([[indices[0], await generateDay(settings, trip, indices[0], exclude, opts)]]);
   const prompt = buildDaysPrompt(trip, indices, settings.language, exclude);
-  return generateJson(settings, prompt, daysSchema, (text) => parseDaysResponse(text, indices, () => uid('stop')), onFallback);
+  return generateJson(settings, prompt, daysSchema, (text) => parseDaysResponse(text, indices, () => uid('stop')), opts);
 }
 
 function parseSingle(text: string): Stop {

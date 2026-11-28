@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeNormals, weatherIsStale, weatherLook, weatherPromptLine } from '../services/weather';
 import { holidayPromptLine } from '../services/holidays';
-import { buildDayPrompt, buildDaysPrompt, parseDaysResponse, planBatches } from '../services/prompts';
+import { buildDayPrompt, buildDaysPrompt, parseDaysResponse, parsePartial, planBatches } from '../services/prompts';
+import { thinkingFor } from '../services/gemini';
 import { checkOpening } from '../lib/opening';
 import { DEFAULT_OPTIONS } from '../lib/storage';
 import { addDays } from '../lib/time';
@@ -70,7 +71,8 @@ describe('jours fériés', () => {
 
 describe('moins d’appels IA', () => {
   it('lots de 3 jours en mode point fixe', () => {
-    expect(planBatches(trip())).toEqual([[0, 1, 2], [3, 4]]);
+    expect(planBatches(trip())).toEqual([[0], [1, 2, 3], [4]]);
+    expect(planBatches(trip(), 3, false)).toEqual([[0, 1, 2], [3, 4]]);
   });
   it('roadtrip : un jour sans arrivée est généré seul', () => {
     const t = trip({
@@ -107,5 +109,41 @@ describe('moins d’appels IA', () => {
     expect(res.get(0)?.theme).toBe('A');
     expect(res.get(1)?.theme).toBe('B');
     expect(res.has(2)).toBe(false);
+  });
+});
+
+describe('vitesse et ergonomie', () => {
+  it('réponse partielle : étapes complètes seulement, thème lu', () => {
+    const full = JSON.stringify({ theme: 'Alfama', stops: [{ name: 'A', lat: 1, lng: 2 }, { name: 'B', lat: 3, lng: 4 }] });
+    const cut = full.slice(0, full.indexOf('"B"') + 5);
+    const p = parsePartial(cut);
+    expect(p).toHaveLength(1);
+    expect(p[0].theme).toBe('Alfama');
+    expect(p[0].stops.map((s) => s.name)).toEqual(['A']);
+    expect(parsePartial(full)[0].stops).toHaveLength(2);
+  });
+  it('réponse partielle multi-jours', () => {
+    const txt = JSON.stringify({ days: [{ day: 2, theme: 'X', stops: [{ name: 'A' }] }, { day: 3, theme: 'Y', stops: [{ name: 'B' }, { name: 'C "q"' }] }] });
+    const p = parsePartial(txt);
+    expect(p.map((d) => d.theme)).toEqual(['X', 'Y']);
+    expect(p[1].stops.map((s) => s.name)).toEqual(['B', 'C "q"']);
+  });
+  it('réflexion minimale selon le modèle', () => {
+    expect(thinkingFor('gemini-2.5-flash')).toEqual({ thinkingBudget: 0 });
+    expect(thinkingFor('gemini-3.8-flash')).toEqual({ thinkingLevel: 'MINIMAL' });
+    expect(thinkingFor('gemini-flash-latest')).toEqual({ thinkingLevel: 'MINIMAL' });
+    expect(thinkingFor('gemini-2.0-flash')).toBeUndefined();
+  });
+  it('étapes épinglées et consigne dans le prompt', () => {
+    const t = trip();
+    t.days[0] = {
+      ...t.days[0],
+      stops: [{ id: 'p', name: 'Castelo de São Jorge', description: '', lat: 38.71, lng: -9.13, category: 'landmark', durationMin: 90, time: '10:00', pinned: true }],
+    };
+    const p = buildDayPrompt({ trip: t, dayIndex: 0, language: 'fr', exclude: [], instructions: 'plus de nature' });
+    expect(p).toContain('ALREADY CHOSEN');
+    expect(p).toContain('Castelo de São Jorge');
+    expect(p).toContain('TRAVELLER\'S REQUEST');
+    expect(p).toContain('plus de nature');
   });
 });

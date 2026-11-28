@@ -110,6 +110,8 @@ export interface DayPromptInput {
   language: Language;
   /** Lieux à exclure (déjà visités + déjà prévus les autres jours). */
   exclude: string[];
+  /** Consigne libre du voyageur pour cette journée (« plus de nature »…). */
+  instructions?: string;
 }
 
 /** Au-delà, la liste d'exclusions allonge trop le prompt : on garde les plus récents. */
@@ -136,6 +138,16 @@ function dayLines(trip: Trip, dayIndex: number): string[] {
         : `- The overnight stop is NOT decided: propose one in "suggestedEnd" (${
             o.lodgingPref === 'camping' ? 'a campsite' : o.lodgingPref === 'hotel' ? 'a hotel' : 'a hotel or campsite'
           }), in a town that keeps total driving under ${o.maxDriveHours} hours.`,
+    );
+  }
+  const kept = day.stops.filter((st) => st.pinned && !st.placeholder);
+  if (kept.length) {
+    lines.push(
+      `- ALREADY CHOSEN by the traveller, kept as they are (do NOT include them in "stops"; plan the other stops around them, they count toward the number of visits${
+        kept.some((st) => st.meal) ? ', and the meals they cover need no other restaurant' : ''
+      }): ${kept
+        .map((st) => `${placeText(st)}${st.meal ? ` [${st.meal}]` : ''}${st.time ? ` at ${st.time}` : ''} for ${st.durationMin} min`)
+        .join('; ')}.`,
     );
   }
   const holiday = holidayPromptLine(day.holiday);
@@ -188,11 +200,13 @@ function ruleLines(trip: Trip, indices: number[], language: Language, exclude: s
   return lines;
 }
 
-export function buildDayPrompt({ trip, dayIndex, language, exclude }: DayPromptInput): string {
+export function buildDayPrompt({ trip, dayIndex, language, exclude, instructions }: DayPromptInput): string {
+  const wish = instructions?.trim().slice(0, 300);
   return [
     `You are an expert local travel planner. Plan day ${dayIndex + 1} of ${trip.days.length} of a trip.`,
     ...dayLines(trip, dayIndex),
     ...ruleLines(trip, [dayIndex], language, exclude),
+    ...(wish ? [`TRAVELLER'S REQUEST for this day (follow it as long as it respects the rules above): "${wish.replace(/"/g, "'")}"`] : []),
   ].join('\n');
 }
 
@@ -230,10 +244,15 @@ export function isBatchable(trip: Trip, index: number): boolean {
 }
 
 /** Découpe les jours à générer en lots de `size` jours consécutifs générables ensemble. */
-export function planBatches(trip: Trip, size = 3): number[][] {
+export function planBatches(trip: Trip, size = 3, firstAlone = true): number[][] {
   const batches: number[][] = [];
   let cur: number[] = [];
   trip.days.forEach((_, i) => {
+    // Le premier jour seul : il s'affiche vite pendant que la suite se prépare.
+    if (i === 0 && firstAlone && trip.days.length > 1) {
+      batches.push([0]);
+      return;
+    }
     if (!isBatchable(trip, i)) {
       if (cur.length) batches.push(cur);
       batches.push([i]);
@@ -355,4 +374,64 @@ export function parseDaysResponse(text: string, indices: number[], makeId: () =>
   });
   if (!out.size) throw new Error(`aucune journée exploitable (${list.length} reçue(s))`);
   return out;
+}
+
+export interface PartialDay {
+  theme?: string;
+  stops: Record<string, unknown>[];
+}
+
+/**
+ * Lit une réponse JSON incomplète (en cours de réception) : renvoie les étapes déjà complètes,
+ * journée par journée (ordre de la réponse), pour les afficher sans attendre la fin.
+ */
+export function parsePartial(text: string): PartialDay[] {
+  const days: PartialDay[] = [];
+  const cur = () => {
+    if (!days.length) days.push({ stops: [] });
+    return days[days.length - 1];
+  };
+  const stack: { kind: '{' | '['; key?: string; start: number }[] = [];
+  let key: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      if (j >= text.length) break; // chaîne pas encore terminée
+      let value: string;
+      try {
+        value = JSON.parse(text.slice(i, j + 1));
+      } catch {
+        value = '';
+      }
+      let k = j + 1;
+      while (k < text.length && /\s/.test(text[k])) k++;
+      if (text[k] === ':') key = value;
+      else if (key === 'theme') {
+        const parent = stack[stack.length - 2];
+        if (!parent || parent.key === 'days') cur().theme = value;
+      }
+      i = j;
+      continue;
+    }
+    if (c === '{' || c === '[') {
+      const parent = stack[stack.length - 1];
+      const entryKey = parent?.kind === '[' ? undefined : key;
+      if (c === '{' && parent?.kind === '[' && parent.key === 'days') days.push({ stops: [] });
+      stack.push({ kind: c, key: c === '[' ? entryKey : entryKey, start: i });
+      key = undefined;
+    } else if (c === '}' || c === ']') {
+      const entry = stack.pop();
+      const parent = stack[stack.length - 1];
+      if (c === '}' && entry && parent?.kind === '[' && parent.key === 'stops') {
+        try {
+          cur().stops.push(JSON.parse(text.slice(entry.start, i + 1)));
+        } catch {
+          /* objet incomplet */
+        }
+      }
+    }
+  }
+  return days;
 }

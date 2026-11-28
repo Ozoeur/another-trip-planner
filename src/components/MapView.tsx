@@ -46,7 +46,7 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const bounds = useRef<L.LatLngBounds | null>(null);
-  const { trip, dayIndex, selectedStopId, setSelectedStopId } = app;
+  const { trip, dayIndex, selectedStopId, setSelectedStopId, setTab } = app;
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -119,15 +119,35 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
         .bindPopup(
           `<div style="padding:12px 14px"><div style="font-size:13px;color:var(--label-2)">${esc(s.time ?? '')}</div><strong style="font-size:16px">${esc(
             s.name,
-          )}</strong>${s.description ? `<p style="margin:4px 0 0;font-size:14px;color:var(--label-2)">${esc(s.description)}</p>` : ''}</div>`,
+          )}</strong>${s.description ? `<p style="margin:4px 0 0;font-size:14px;color:var(--label-2)">${esc(s.description)}</p>` : ''}${
+            showPills ? `<button type="button" class="atp-popup-link" style="margin-top:8px;min-height:36px;font-weight:600;color:var(--accent)">${esc(t('map.showInList'))}</button>` : ''
+          }</div>`,
         )
         .on('click', () => setSelectedStopId(s.id))
+        .on('popupopen', (e) => {
+          // Carte plein écran (mobile) : retour à l'étape dans l'itinéraire.
+          e.popup
+            .getElement()
+            ?.querySelector('.atp-popup-link')
+            ?.addEventListener('click', () => {
+              setSelectedStopId(s.id);
+              setTab('itinerary');
+            });
+        })
         .addTo(g);
       if (selected) marker.openPopup();
       latlngs.push([s.lat, s.lng]);
     });
     bounds.current = latlngs.length ? L.latLngBounds(latlngs) : null;
-  }, [trip, day, selectedStopId, setSelectedStopId]);
+  }, [trip, day, selectedStopId, setSelectedStopId, showPills, setTab, t]);
+
+  // Étape choisie dans la liste : la carte la montre si elle est hors champ.
+  useEffect(() => {
+    const m = map.current;
+    const st = day?.stops.find((x) => x.id === selectedStopId);
+    if (!m || !st || m.getSize().x === 0) return;
+    if (!m.getBounds().pad(-0.1).contains([st.lat, st.lng])) m.panTo([st.lat, st.lng]);
+  }, [selectedStopId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Recentre quand on change de jour ou de voyage.
   useEffect(() => {
@@ -160,3 +180,5 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
     </div>
   );
 }
+
+export default MapView;

@@ -12,6 +12,8 @@ import { checkOpening, isOpeningProblem, type OpeningStatus } from '../lib/openi
 import { weatherLook } from '../services/weather';
 import {
   CategoryIcon,
+  IconPin,
+  IconMap,
   IconCalendar,
   IconCheck,
   WeatherIcon,
@@ -38,7 +40,7 @@ import {
   IconWarning,
   TransportIcon,
 } from './icons';
-import { Button, ConfirmDialog, IconButton, Menu, Spinner, cx } from './ui';
+import { Button, Chip, IconButton, Menu, Section, Sheet, Spinner, TextField, cx } from './ui';
 import { EditStopSheet } from './EditStopSheet';
 import { AddStopSheet } from './AddStopSheet';
 
@@ -289,6 +291,39 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
     if (selected) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [selected]);
 
+  // Glisser la carte vers la gauche : Remplacer / Supprimer (comme dans Mail).
+  const ACTIONS = 168;
+  const swipe = useRef<{ x: number; y: number; base: number; locked: boolean | null } | null>(null);
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const touch = {
+    onTouchStart: (e: React.TouchEvent) => {
+      const p = e.touches[0];
+      swipe.current = { x: p.clientX, y: p.clientY, base: dx, locked: null };
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const sw = swipe.current;
+      if (!sw) return;
+      const p = e.touches[0];
+      const mx = p.clientX - sw.x;
+      const my = p.clientY - sw.y;
+      if (sw.locked === null) {
+        if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        sw.locked = Math.abs(mx) > Math.abs(my) * 1.2;
+      }
+      if (!sw.locked) return;
+      setDragging(true);
+      setDx(Math.max(-ACTIONS, Math.min(0, sw.base + mx)));
+    },
+    onTouchEnd: () => {
+      const sw = swipe.current;
+      swipe.current = null;
+      if (!sw?.locked) return;
+      setDragging(false);
+      setDx((d) => (d < -ACTIONS / 3 ? -ACTIONS : 0));
+    },
+  };
+
   const isMeal = !!stop.meal;
   const dotClass = isMeal ? 'bg-meal text-[color:var(--bg)]' : 'bg-accent text-on-accent';
 
@@ -327,11 +362,40 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
           </div>
         </div>
       ) : (
+        <div className="relative mb-1 ml-1 min-w-0 flex-1" data-noswipe {...touch}>
+          {dx !== 0 && (
+            <div className="absolute inset-y-0 right-0 flex overflow-hidden rounded-[14px]" style={{ width: ACTIONS }} aria-hidden={dx === 0}>
+              <button
+                type="button"
+                className="flex flex-1 flex-col items-center justify-center gap-1 bg-label text-[13px] font-semibold text-[color:var(--bg)]"
+                onClick={() => {
+                  setDx(0);
+                  app.suggestAlternative(dayIdx, stop.id);
+                }}
+              >
+                <IconShuffle size={20} /> {t('it.swipe.replace')}
+              </button>
+              <button
+                type="button"
+                className="flex flex-1 flex-col items-center justify-center gap-1 bg-danger text-[13px] font-semibold text-[color:var(--bg)]"
+                onClick={() => {
+                  setDx(0);
+                  app.removeStop(dayIdx, stop.id);
+                }}
+              >
+                <IconTrash size={20} /> {t('common.remove')}
+              </button>
+            </div>
+          )}
         <article
           aria-current={selected || undefined}
-          onClick={() => app.setSelectedStopId(selected ? null : stop.id)}
+          onClick={() => {
+            if (dx !== 0) return setDx(0);
+            app.setSelectedStopId(selected ? null : stop.id);
+          }}
+          style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? 'none' : 'transform 200ms var(--ease-out)' }}
           className={cx(
-            'relative mb-1 ml-1 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[14px] bg-surface transition-shadow',
+            'relative w-full cursor-pointer overflow-hidden rounded-[14px] bg-surface',
             selected && 'ring-2 ring-accent',
             !selected && isOpeningProblem(opening) && 'ring-1 ring-danger/50',
             busy && 'opacity-60',
@@ -345,7 +409,10 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
           )}
           <div className="flex gap-3 p-3.5 pb-2">
             <div className="min-w-0 flex-1">
-              <h3 className={cx('text-[17px] leading-snug font-semibold', isVisited && 'line-through decoration-label-3')}>{stop.name}</h3>
+              <h3 className={cx('text-[17px] leading-snug font-semibold', isVisited && 'line-through decoration-label-3')}>
+                {stop.pinned && <IconPin size={15} className="mr-1 inline align-[-2px] text-accent" aria-label={t('it.pinned')} />}
+                {stop.name}
+              </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-label-2">
                 <CategoryIcon category={stop.category} size={14} className={isMeal ? 'text-meal' : 'text-accent'} />
                 <span>{isMeal ? t(`opt.${stop.meal}` as MessageKey) : t(`stop.cat.${stop.category}` as MessageKey)}</span>
@@ -395,6 +462,8 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
               label={t('it.more')}
               trigger={<IconMore size={22} />}
               items={[
+                { label: stop.pinned ? t('it.unpin') : t('it.pin'), icon: <IconPin size={18} />, onSelect: () => app.togglePin(dayIdx, stop.id) },
+                { label: t('it.showOnMap'), icon: <IconMap size={18} />, onSelect: () => (app.setSelectedStopId(stop.id), app.setTab('map')) },
                 { label: t('common.edit'), icon: <IconPencil size={18} />, onSelect: onEdit },
                 { label: t('it.moveUp'), icon: <IconArrowUp size={18} />, onSelect: () => app.moveStop(dayIdx, stop.id, -1), disabled: index === 0 },
                 { label: t('it.moveDown'), icon: <IconArrowDown size={18} />, onSelect: () => app.moveStop(dayIdx, stop.id, 1), disabled: index === count - 1 },
@@ -403,6 +472,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
             />
           </div>
         </article>
+        </div>
       )}
     </div>
   );
@@ -494,6 +564,107 @@ function DayContextChips({ day }: { day: Day }) {
   );
 }
 
+/** Photos des jours voisins chargées en avance : elles sont prêtes quand on change de jour. */
+function usePrefetchNeighbours(trip: Trip | null, dayIndex: number) {
+  const { lang } = useI18n();
+  useEffect(() => {
+    if (!trip) return;
+    const id = setTimeout(() => {
+      [dayIndex + 1, dayIndex - 1].forEach((i) =>
+        trip.days[i]?.stops.forEach((st) => {
+          if (!st.placeholder && !st.imageUrl) findPlaceImage(st.name, st.lat, st.lng, lang).catch(() => undefined);
+        }),
+      );
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [trip?.id, dayIndex, trip?.days.length, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Génération en cours : étape, étapes déjà reçues, bouton Arrêter. */
+function GenerationPanel({ app, dayIdx }: { app: AppState; dayIdx: number }) {
+  const { t } = useI18n();
+  const g = app.generation;
+  const waiting = !g || !g.days.includes(dayIdx);
+  const preview = g?.preview[dayIdx];
+  const phaseKey = g?.phase === 'ai' && g.days.length > 1 ? 'aiMany' : g?.phase;
+  const phase = waiting ? t('gen.waiting') : t(`gen.phase.${phaseKey}` as MessageKey, { days: g!.days.map((i) => i + 1).join(', ') });
+  const done = app.progress?.done ?? 0;
+  const total = app.progress?.total ?? 0;
+  return (
+    <div className="py-4" role="status" aria-live="polite">
+      <div className="flex items-center gap-3 rounded-[14px] bg-surface p-4">
+        <Spinner size={22} className="shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">{phase}</p>
+          <p className="tabular text-[13px] text-label-2">
+            {total ? t('gen.progress', { done, total }) : t('it.regenerate')}
+            {preview?.stops.length ? ` · ${t('gen.received', { n: preview.stops.length })}` : ''}
+          </p>
+        </div>
+        <Button variant="tinted" className="!min-h-[36px] shrink-0" onClick={app.cancelGeneration}>
+          {t('gen.cancel')}
+        </Button>
+      </div>
+      {total > 0 && (
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+          <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${Math.max(4, (done / total) * 100)}%` }} />
+        </div>
+      )}
+      {preview?.theme && <p className="mt-5 text-[20px] leading-snug font-semibold">{preview.theme}</p>}
+      {preview && preview.stops.length > 0 && (
+        <ol className="mt-3 space-y-2">
+          {preview.stops.map((st, i) => (
+            <li key={st.id} className="fade-enter flex items-start gap-3 rounded-[14px] bg-surface p-3.5">
+              <span className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[13px] font-bold', st.meal ? 'bg-meal text-[color:var(--bg)]' : 'bg-accent text-on-accent')}>
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[17px] leading-snug font-semibold">{st.name}</p>
+                {st.description && <p className="mt-0.5 line-clamp-2 text-[15px] text-label-2">{st.description}</p>}
+              </div>
+            </li>
+          ))}
+          <li className="flex items-center gap-3 rounded-[14px] border border-dashed border-separator p-3.5 text-[15px] text-label-2">
+            <Spinner size={16} /> {t('gen.more')}
+          </li>
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** Régénérer une journée : consigne libre, étapes épinglées conservées. */
+function RegenerateSheet({ open, pinned, onClose, onConfirm }: { open: boolean; pinned: number; onClose: () => void; onConfirm: (instructions: string) => void }) {
+  const { t } = useI18n();
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (open) setText('');
+  }, [open]);
+  const ideas = [t('regen.idea.nature'), t('regen.idea.lessWalk'), t('regen.idea.museums'), t('regen.idea.local')];
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('it.regenerate')}
+      leading={<Button variant="plain" onClick={onClose}>{t('common.cancel')}</Button>}
+    >
+      <Section footer={pinned ? t('regen.pinned', { n: pinned }) : t('regen.pinHint')}>
+        <TextField label={t('regen.label')} value={text} onChange={setText} placeholder={t('regen.placeholder')} multiline />
+      </Section>
+      <div className="mb-6 flex flex-wrap gap-2 px-1">
+        {ideas.map((idea) => (
+          <Chip key={idea} selected={text === idea} onClick={() => setText(idea)}>
+            {idea}
+          </Chip>
+        ))}
+      </div>
+      <Button variant="filled" size="lg" className="w-full" onClick={() => onConfirm(text)}>
+        <IconRefresh size={20} /> {t('it.regenerate')}
+      </Button>
+    </Sheet>
+  );
+}
+
 const EMPTY_DAY: Day = { id: '', stops: [] };
 
 export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVisited: () => void }) {
@@ -504,6 +675,8 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const opening = useDayOpening(trip?.days[Math.min(dayIndex, trip.days.length - 1)] ?? EMPTY_DAY);
+  const daySwipe = useRef<{ x: number; y: number } | null>(null);
+  usePrefetchNeighbours(trip, dayIndex);
 
   if (!trip) {
     return (
@@ -523,8 +696,26 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
   const generatingThis = (progress && progress.done <= idx) || app.busyDay === idx;
   const loop = samePlace(day.start, day.end);
 
+  // Glisser horizontalement (hors cartes d'étape) : jour précédent / suivant.
+  const onTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-noswipe], input, textarea, [role="tablist"]')) return (daySwipe.current = null);
+    daySwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = daySwipe.current;
+    daySwipe.current = null;
+    if (!start) return;
+    const p = e.changedTouches[0];
+    const mx = p.clientX - start.x;
+    const my = p.clientY - start.y;
+    if (Math.abs(mx) < 70 || Math.abs(mx) < Math.abs(my) * 2) return;
+    const next = idx + (mx < 0 ? 1 : -1);
+    if (next >= 0 && next < trip.days.length) app.setDayIndex(next);
+  };
+
   return (
-    <div className="mx-auto w-full max-w-[640px] px-4 pb-10">
+    <div className="mx-auto w-full max-w-[640px] px-4 pb-10" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="flex items-start justify-between gap-2 pt-5">
         <div className="min-w-0 flex-1">
           {renaming ? (
@@ -570,10 +761,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
       </div>
 
       {generatingThis ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-center text-label-2" role="status">
-          <Spinner size={28} className="text-accent" />
-          <p>{progress ? t('plan.generating', { n: idx + 1, total: trip.days.length }) : t('it.regenerate')}</p>
-        </div>
+        <GenerationPanel app={app} dayIdx={idx} />
       ) : (
         <>
           <DaySummary trip={trip} day={day} opening={opening} />
@@ -635,15 +823,13 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
           setAdding(null);
         }}
       />
-      <ConfirmDialog
+      <RegenerateSheet
         open={confirmRegen}
-        title={t('it.regenerate')}
-        message={t('it.regenerate.confirm')}
-        confirmLabel={t('it.regenerate')}
-        onCancel={() => setConfirmRegen(false)}
-        onConfirm={() => {
+        pinned={day.stops.filter((st) => st.pinned).length}
+        onClose={() => setConfirmRegen(false)}
+        onConfirm={(instructions) => {
           setConfirmRegen(false);
-          app.regenerateDay(idx);
+          app.regenerateDay(idx, instructions);
         }}
       />
     </div>

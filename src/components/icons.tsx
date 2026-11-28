@@ -220,6 +220,13 @@ export const IconCalendar = (p: P) => (
   </svg>
 );
 
+export const IconPin = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" />
+    <path d="M12 14v6" />
+  </svg>
+);
+
 /* Météo (même trait que les autres icônes) */
 const cloud = 'M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.2 4.4 4.4 0 0 0 7 18z';
 export function WeatherIcon({ look, ...p }: P & { look: WeatherLook }) {

@@ -67,8 +67,9 @@ export class HttpError extends Error {
   }
 }
 
-async function request(meta: ProviderMeta, apiKey: string, path: 'chat/completions' | 'models', body?: unknown): Promise<unknown> {
+async function request(meta: ProviderMeta, apiKey: string, path: 'chat/completions' | 'models', body?: unknown, signal?: AbortSignal): Promise<unknown> {
   const res = await fetch(endpoint(meta, path), {
+    signal,
     method: body ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -87,7 +88,7 @@ async function request(meta: ProviderMeta, apiKey: string, path: 'chat/completio
 }
 
 /** Appel chat/completions en mode JSON. Si le mode JSON est refusé, réessaie sans. */
-export async function chatJson(meta: ProviderMeta, apiKey: string, model: string, prompt: string, schema: unknown): Promise<string> {
+export async function chatJson(meta: ProviderMeta, apiKey: string, model: string, prompt: string, schema: unknown, signal?: AbortSignal): Promise<string> {
   const messages = [
     {
       role: 'system',
@@ -98,19 +99,37 @@ export async function chatJson(meta: ProviderMeta, apiKey: string, model: string
       content: `${prompt}\n\nAnswer ONLY with a JSON object that follows this JSON schema (no markdown, no comments):\n${JSON.stringify(schema)}`,
     },
   ];
+  // gpt-oss raisonne beaucoup par défaut : effort minimal, bien plus rapide.
+  let reasoning = /gpt-oss/.test(model);
   const run = (jsonMode: boolean) =>
-    request(meta, apiKey, 'chat/completions', {
-      model,
-      messages,
-      temperature: 0.7,
-      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-    });
+    request(
+      meta,
+      apiKey,
+      'chat/completions',
+      {
+        model,
+        messages,
+        temperature: 0.7,
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        ...(reasoning ? { reasoning_effort: 'low' } : {}),
+      },
+      signal,
+    );
+  const runJson = async () => {
+    try {
+      return await run(true);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 400 && /response_format|json/i.test(err.message)) return run(false);
+      throw err;
+    }
+  };
   let data: unknown;
   try {
-    data = await run(true);
+    data = await runJson();
   } catch (err) {
-    if (err instanceof HttpError && err.status === 400 && /response_format|json/i.test(err.message)) data = await run(false);
-    else throw err;
+    if (!(reasoning && err instanceof HttpError && err.status === 400 && /reasoning/i.test(err.message))) throw err;
+    reasoning = false;
+    data = await runJson();
   }
   const content = (data as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message?.content;
   if (!content?.trim()) throw new HttpError(502, `${model} : réponse vide`);

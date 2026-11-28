@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useAppState } from './state';
 import { I18nContext } from './i18n';
 import { PlanView } from './components/PlanView';
 import { ItineraryView } from './components/ItineraryView';
-import { MapView } from './components/MapView';
 import { TripsView } from './components/TripsView';
 import { SettingsSheet } from './components/SettingsSheet';
 import { VisitedSheet } from './components/VisitedSheet';
@@ -11,6 +10,9 @@ import { SideNav, TabBar } from './components/TabBar';
 import { Toasts } from './components/Toasts';
 import { cx } from './components/ui';
 import { Logo } from './components/Logo';
+
+// La carte (Leaflet) est chargée à part : le premier écran s'affiche plus vite.
+const MapView = lazy(() => import('./components/MapView'));
 
 function useTheme(pref: 'auto' | 'light' | 'dark') {
   useEffect(() => {
@@ -43,6 +45,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [visitedOpen, setVisitedOpen] = useState(false);
   const wide = useIsWide();
+  // Mobile : la carte n'est chargée qu'à la première ouverture de l'onglet Carte.
+  const [mapWanted, setMapWanted] = useState(tab === 'map');
+  useEffect(() => {
+    if (tab === 'map') setMapWanted(true);
+  }, [tab]);
   useTheme(settings.theme);
   const i18n = useMemo(() => ({ t, lang: settings.language }), [t, settings.language]);
 
@@ -73,14 +80,20 @@ export default function App() {
             <main className="flex-1 overflow-y-auto">{panel}</main>
           </aside>
           <div className="relative flex-1">
-            <MapView app={app} showPills={false} />
+            <Suspense fallback={<div className="h-full w-full bg-surface-2" />}>
+              <MapView app={app} showPills={false} />
+            </Suspense>
           </div>
         </div>
       ) : (
         <div className="h-full">
           <main className={cx('pt-safe h-full overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+64px)]', tab === 'map' && 'hidden')}>{panel}</main>
           <div className={cx('fixed inset-0 bottom-[calc(env(safe-area-inset-bottom)+50px)]', tab !== 'map' && 'invisible')} aria-hidden={tab !== 'map'}>
-            <MapView app={app} />
+            {mapWanted && (
+              <Suspense fallback={null}>
+                <MapView app={app} />
+              </Suspense>
+            )}
           </div>
           <TabBar tab={tab} onChange={setTab} />
         </div>

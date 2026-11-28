@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 import { formatDate } from '../lib/time';
 import { DataButtons } from './SettingsSheet';
 import { ConfirmDialog, IconButton, Menu, Section } from './ui';
-import { IconChevronRight, IconHistory, IconMore, IconPencil, IconSuitcase, IconTrash } from './icons';
+import { IconChevronRight, IconHistory, IconMore, IconPencil, IconSuitcase, IconTrash, IconRefresh } from './icons';
 
 export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited: () => void }) {
   const { t, lang } = useI18n();
@@ -68,6 +68,7 @@ export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited
                   trigger={<IconMore size={20} />}
                   items={[
                     { label: t('trips.rename'), icon: <IconPencil size={18} />, onSelect: () => setRenaming(trip.id) },
+                    { label: t('trips.redo'), icon: <IconRefresh size={18} />, onSelect: () => app.redoTrip(trip) },
                     { label: t('common.delete'), icon: <IconTrash size={18} />, onSelect: () => setDeleting(trip), destructive: true },
                   ]}
                 />

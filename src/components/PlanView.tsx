@@ -7,7 +7,7 @@ import { samePlace } from '../lib/geo';
 import { buildChain } from '../services/gemini';
 import { PlaceField } from './PlaceField';
 import { OptionsForm } from './OptionsForm';
-import { Button, IconButton, Row, Section, Segmented, Spinner, Stepper, cx } from './ui';
+import { Button, IconButton, Row, Section, Segmented, Spinner, Stepper, cx, Chip } from './ui';
 import { IconBed, IconChevronDown, IconFlag, IconGear, IconPlus, IconRoute, IconSparkles, IconTrash } from './icons';
 
 const toPlace = (r: SearchResult): Place => ({ name: r.name, lat: r.lat, lng: r.lng, city: r.city, countryCode: r.countryCode });
@@ -221,15 +221,36 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
 
 function DateRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useI18n();
+  // Raccourcis : demain, samedi prochain, dans un mois.
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const saturday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (((6 - now.getDay() + 7) % 7) || 7));
+  const month = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  const quick = [
+    { label: t('plan.date.tomorrow'), value: iso(tomorrow) },
+    { label: t('plan.date.saturday'), value: iso(saturday) },
+    { label: t('plan.date.month'), value: iso(month) },
+  ];
   return (
-    <Row label={t('plan.startDate')}>
-      <input
-        type="date"
-        aria-label={t('plan.startDate')}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="tabular min-h-[36px] rounded-[8px] bg-surface-3/70 px-2.5 text-[17px] outline-none"
-      />
-    </Row>
+    <>
+      <Row label={t('plan.startDate')}>
+        <input
+          type="date"
+          aria-label={t('plan.startDate')}
+          value={value}
+          min={iso(now)}
+          onChange={(e) => onChange(e.target.value)}
+          className="tabular min-h-[36px] rounded-[8px] bg-surface-3/70 px-2.5 text-[17px] outline-none"
+        />
+      </Row>
+      <div className="flex flex-wrap gap-2 px-4 py-2.5">
+        {quick.map((q) => (
+          <Chip key={q.label} selected={value === q.value} onClick={() => onChange(value === q.value ? '' : q.value)}>
+            {q.label}
+          </Chip>
+        ))}
+      </div>
+    </>
   );
 }

@@ -62,6 +62,8 @@ export interface Stop {
   openingHours?: string | null;
   /** true une fois les horaires recherchés. */
   ohChecked?: boolean;
+  /** Épinglée : conservée quand on régénère la journée. */
+  pinned?: boolean;
 }
 
 export interface DayWeather {

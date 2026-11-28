@@ -69,7 +69,7 @@ describe('bascule entre fournisseurs', () => {
       }),
     );
     const fallbacks: string[] = [];
-    const res = await generateDay(settings({ groq: { apiKey: 'g', model: 'm1' }, mistral: { apiKey: 'k', model: 'm2' } }), trip, 0, [], (l) => fallbacks.push(l));
+    const res = await generateDay(settings({ groq: { apiKey: 'g', model: 'm1' }, mistral: { apiKey: 'k', model: 'm2' } }), trip, 0, [], { onFallback: (l) => fallbacks.push(l) });
     expect(res.stops[0].name).toBe('Place Bellecour');
     expect(calls[0]).toContain('/api/llm?provider=groq');
     expect(calls[1]).toBe('https://api.mistral.ai/v1/chat/completions');
