@@ -120,3 +120,14 @@ describe('extractJson / errorDetail', async () => {
     expect(errorDetail(err)).toBe('You exceeded your current quota.');
   });
 });
+
+describe('pickFlashModel', async () => {
+  const { pickFlashModel } = await import('../services/gemini');
+  const m = (ids: string[]) => ids.map((id) => ({ id, label: id }));
+  it('préfère l’alias -latest, puis le plus récent stable', () => {
+    expect(pickFlashModel(m(['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview']))).toBe('gemini-flash-latest');
+    expect(pickFlashModel(m(['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3-flash']))).toBe('gemini-3-flash');
+    expect(pickFlashModel(m(['gemini-2.5-flash', 'gemini-2.5-flash-lite']), true)).toBe('gemini-2.5-flash-lite');
+    expect(pickFlashModel(m(['gemini-2.5-pro']))).toBeUndefined();
+  });
+});

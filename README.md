@@ -2,7 +2,7 @@
 
 Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMap affiche la carte et calcule les trajets. Tout est gratuit, sans serveur, et l'application s'installe sur l'écran d'accueil (PWA).
 
-**Version en ligne :** https://another-trip-planner-swwi.vercel.app/
+**Version en ligne :** https://another-trip-planner.vercel.app/
 
 ## Fonctionnalités
 

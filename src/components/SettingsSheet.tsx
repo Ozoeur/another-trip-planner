@@ -3,7 +3,7 @@ import type { AppState } from '../state';
 import { useI18n } from '../i18n';
 import { OptionsForm } from './OptionsForm';
 import { Button, Row, Section, Segmented, Sheet, Spinner } from './ui';
-import { testModels } from '../services/gemini';
+import { listModels, resolveApiKey, testModels, type ModelInfo } from '../services/gemini';
 import { IconDownload, IconExternal, IconUpload } from './icons';
 
 const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -14,10 +14,12 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ model: string; ok: boolean; message: string }[] | null>(null);
+  const [available, setAvailable] = useState<ModelInfo[] | null>(null);
   const runTest = async () => {
     setTesting(true);
     setTestResult(null);
     try {
+      listModels(resolveApiKey(settings)).then(setAvailable).catch(() => setAvailable(null));
       setTestResult(await testModels(settings));
     } catch {
       setTestResult([{ model: '—', ok: false, message: t('error.NO_KEY') }]);
@@ -98,10 +100,10 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
           )}
         </div>
         <Row label={t('settings.model')}>
-          <ModelSelect value={settings.model} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
+          <ModelSelect value={settings.model} available={available} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
         </Row>
         <Row label={<span className="text-[15px]">{t('settings.fallbackModel')}</span>}>
-          <ModelSelect value={settings.fallbackModel} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
+          <ModelSelect value={settings.fallbackModel} available={available} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
         </Row>
       </Section>
 
@@ -119,8 +121,21 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
   );
 }
 
-function ModelSelect({ value, onChange, className, label }: { value: string; onChange: (v: string) => void; className: string; label: string }) {
-  const options = MODELS.includes(value) ? MODELS : [value, ...MODELS];
+function ModelSelect({
+  value,
+  available,
+  onChange,
+  className,
+  label,
+}: {
+  value: string;
+  available: ModelInfo[] | null;
+  onChange: (v: string) => void;
+  className: string;
+  label: string;
+}) {
+  const base = available?.length ? available.map((m) => m.id) : MODELS;
+  const options = base.includes(value) ? base : [value, ...base];
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={className}>
       {options.map((m) => (

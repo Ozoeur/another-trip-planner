@@ -26,7 +26,7 @@ let cached: { key: string; client: GoogleGenAI } | null = null;
 async function client(apiKey: string): Promise<GoogleGenAI> {
   if (!cached || cached.key !== apiKey) {
     const { GoogleGenAI } = await import('@google/genai');
-    cached = { key: apiKey, client: new GoogleGenAI({ apiKey }) };
+    cached = { key: apiKey, client: new GoogleGenAI({ apiKey, apiVersion: 'v1beta' }) };
   }
   return cached.client;
 }
@@ -123,10 +123,56 @@ async function generateJson<T>(
     }
     if (i < models.length - 1) onFallback?.();
   }
+  // Modèles introuvables : on cherche un modèle disponible pour cette clé et on réessaie une fois.
+  if (errors.length && errors.every((e) => /not found|is not supported|no longer available/i.test(e.message))) {
+    try {
+      const available = await listModels(apiKey);
+      const tried = new Set(models);
+      const alt = [pickFlashModel(available), pickFlashModel(available, true)].find((m) => m && !tried.has(m));
+      if (alt) {
+        onFallback?.();
+        return parse(await callModel(apiKey, alt, prompt, schema, true));
+      }
+    } catch (err) {
+      errors.push(classify(err));
+    }
+  }
   // Toutes les tentatives ont échoué : on remonte l'erreur la plus parlante (quota en priorité).
   const quota = errors.find((e) => e.code === 'QUOTA');
   if (quota && errors.every((e) => e.code === 'QUOTA')) throw quota;
   throw errors.find((e) => e.code !== 'QUOTA') ?? errors[errors.length - 1] ?? new AiError('BAD_RESPONSE');
+}
+
+export interface ModelInfo {
+  id: string;
+  label: string;
+}
+
+/** Modèles Gemini texte disponibles pour cette clé (API v1beta). */
+export async function listModels(apiKey: string): Promise<ModelInfo[]> {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+    headers: { 'x-goog-api-key': apiKey },
+  });
+  if (!res.ok) throw classify({ status: res.status, message: await res.text() });
+  const data = (await res.json()) as { models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] };
+  return (data.models ?? [])
+    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+    .map((m) => ({ id: m.name.replace(/^models\//, ''), label: m.displayName ?? m.name }))
+    .filter((m) => /gemini/i.test(m.id) && !/embed|image|tts|audio|live|vision|robotics|computer-use|native/i.test(m.id));
+}
+
+/** Choisit le meilleur modèle « flash » disponible (le plus récent, stable de préférence). */
+export function pickFlashModel(models: ModelInfo[], lite = false): string | undefined {
+  const version = (id: string) => Number(id.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const candidates = models
+    .map((m) => m.id)
+    .filter((id) => /flash/.test(id) && (lite ? /lite/.test(id) : !/lite/.test(id)))
+    .sort((a, b) => {
+      const alias = (id: string) => (/-latest$/.test(id) ? 1 : 0);
+      const preview = (id: string) => (/preview|exp/.test(id) ? 1 : 0);
+      return alias(b) - alias(a) || preview(a) - preview(b) || version(b) - version(a);
+    });
+  return candidates[0];
 }
 
 /** Teste la clé sur chaque modèle configuré (bouton « Tester » des Réglages). */
