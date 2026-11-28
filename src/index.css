@@ -43,10 +43,11 @@
   --warning: var(--color-warning);
   --warning-soft: #fbf0e1;
   --info: var(--color-info);
-  /* Tracés d'itinéraire en ciel (à pied : pointillés). */
-  --route-walk: var(--color-secondary);
-  --route-transit: var(--color-secondary);
-  --route-car: var(--color-secondary);
+  /* Tracés d'itinéraire sur la carte : bleu #2D50E3 (à pied : pointillés). */
+  --route: #2d50e3;
+  --route-walk: var(--route);
+  --route-transit: var(--route);
+  --route-car: var(--route);
   --chrome: color-mix(in srgb, var(--color-bg) 86%, transparent);
   --shadow: var(--shadow-md);
   color-scheme: light;
