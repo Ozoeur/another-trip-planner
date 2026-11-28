@@ -2,7 +2,7 @@
 
 Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMap affiche la carte et calcule les trajets. Tout est gratuit, sans serveur, et l'application s'installe sur l'écran d'accueil (PWA).
 
-**Version en ligne :** https://ozoeur.github.io/another-trip-planner/
+**Version en ligne :** https://another-trip-planner-swwi.vercel.app/
 
 ## Fonctionnalités
 
@@ -34,7 +34,8 @@ Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMa
 
 1. Créez une clé API Gemini gratuite sur [Google AI Studio](https://aistudio.google.com/apikey).
 2. Dans l'application, ouvrez **Réglages** et collez la clé. Elle reste dans votre navigateur et n'est envoyée qu'à Google.
-3. **Planifier** → choisissez un mode, remplissez les champs, puis **Créer l'itinéraire**.
+3. Appuyez sur **Tester la clé et les modèles** pour vérifier que la clé fonctionne et que les modèles sont disponibles sur votre compte.
+4. **Planifier** → choisissez un mode, remplissez les champs, puis **Créer l'itinéraire**.
 
 L'offre gratuite de Gemini limite le nombre de requêtes par minute et par jour. L'application génère un jour par requête. Si le quota est atteint, elle bascule automatiquement sur le modèle de secours (`gemini-flash-lite-latest` par défaut), qui a des limites plus larges.
 
@@ -51,7 +52,7 @@ Pour ne pas ressaisir la clé en local, copiez `.env.example` vers `.env.local` 
 
 ### Déploiement
 
-Chaque push sur `main` lance les tests et le build, puis publie sur GitHub Pages (`.github/workflows/deploy.yml`). Il faut activer une fois **Settings → Pages → Source : GitHub Actions**.
+Le site est hébergé sur Vercel, qui redéploie automatiquement à chaque push sur `main`. La GitHub Action `.github/workflows/ci.yml` lance les tests et le build à chaque push.
 
 ### Architecture
 

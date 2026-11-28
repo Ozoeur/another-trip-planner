@@ -13,7 +13,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
             t.tone === 'error' ? 'bg-danger text-white' : 'bg-label text-[color:var(--bg)]',
           )}
         >
-          <span className="flex-1">{t.message}</span>
+          <span className="flex-1 whitespace-pre-line break-words">{t.message}</span>
           {t.action && (
             <button
               type="button"

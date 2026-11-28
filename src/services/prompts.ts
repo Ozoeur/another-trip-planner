@@ -239,7 +239,7 @@ export function parseDayResponse(text: string, makeId: () => string): ParsedDay 
   const data = JSON.parse(text) as Record<string, unknown>;
   const rawStops = Array.isArray(data.stops) ? data.stops : [];
   const stops = rawStops.map((s) => sanitizeStop(s, makeId)).filter((s): s is Stop => !!s);
-  if (!stops.length) throw new Error('EMPTY_DAY');
+  if (!stops.length) throw new Error(`aucune étape exploitable (${rawStops.length} reçue(s))`);
   const se = data.suggestedEnd as Record<string, unknown> | undefined;
   const suggestedEnd =
     se && typeof se.name === 'string' && isValidCoord({ lat: Number(se.lat), lng: Number(se.lng) })

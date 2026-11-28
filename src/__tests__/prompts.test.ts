@@ -108,3 +108,15 @@ describe('toMinutes', () => {
     ['', null],
   ])('%s', (input, expected) => expect(toMinutes(input)).toBe(expected));
 });
+
+describe('extractJson / errorDetail', async () => {
+  const { extractJson, errorDetail } = await import('../services/gemini');
+  it('retire les blocs markdown', () => {
+    expect(JSON.parse(extractJson('```json\n{"a":1}\n```'))).toEqual({ a: 1 });
+    expect(JSON.parse(extractJson('Voici : {"a":2} merci'))).toEqual({ a: 2 });
+  });
+  it('lit le message d’une erreur Google', () => {
+    const err = new Error('{"error":{"code":429,"message":"You exceeded your current quota.\\nMore","status":"RESOURCE_EXHAUSTED"}}');
+    expect(errorDetail(err)).toBe('You exceeded your current quota.');
+  });
+});

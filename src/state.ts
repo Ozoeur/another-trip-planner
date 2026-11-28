@@ -100,12 +100,16 @@ export function useAppState() {
   const toast = useCallback((message: string, extra?: Partial<Toast>) => {
     const id = Date.now() + Math.random();
     setToasts((ts) => [...ts.slice(-2), { id, message, ...extra }]);
-    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), extra?.action ? 6000 : 4000);
+    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), extra?.action ? 6000 : extra?.tone === 'error' ? 12000 : 4000);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
 
   const errorMessage = useCallback(
-    (err: unknown) => (err instanceof AiError ? t(`error.${err.code}` as MessageKey) : t('error.generic')),
+    (err: unknown) => {
+      if (!(err instanceof AiError)) return t('error.generic');
+      const base = t(`error.${err.code}` as MessageKey);
+      return err.code === 'NO_KEY' || err.message === err.code ? base : `${base}\n${err.message}`;
+    },
     [t],
   );
 

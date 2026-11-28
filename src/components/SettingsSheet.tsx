@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { AppState } from '../state';
 import { useI18n } from '../i18n';
 import { OptionsForm } from './OptionsForm';
-import { Button, Row, Section, Segmented, Sheet } from './ui';
+import { Button, Row, Section, Segmented, Sheet, Spinner } from './ui';
+import { testModels } from '../services/gemini';
 import { IconDownload, IconExternal, IconUpload } from './icons';
 
 const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -11,6 +12,19 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
   const { t } = useI18n();
   const { settings, setSettings } = app;
   const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ model: string; ok: boolean; message: string }[] | null>(null);
+  const runTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      setTestResult(await testModels(settings));
+    } catch {
+      setTestResult([{ model: '—', ok: false, message: t('error.NO_KEY') }]);
+    } finally {
+      setTesting(false);
+    }
+  };
   const set = (p: Partial<typeof settings>) => setSettings((s) => ({ ...s, ...p }));
   const selectCls = 'min-h-[36px] max-w-[60%] rounded-[8px] bg-surface-3/70 px-2 text-[15px] outline-none';
 
@@ -68,6 +82,20 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
               {showKey ? t('settings.apiKey.hide') : t('settings.apiKey.show')}
             </button>
           </div>
+        </div>
+        <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70">
+          <Button variant="tinted" className="w-full" disabled={testing || !settings.apiKey} onClick={runTest}>
+            {testing && <Spinner size={16} />} {t('settings.test')}
+          </Button>
+          {testResult && (
+            <ul className="mt-2 space-y-1 text-[13px]" aria-live="polite">
+              {testResult.map((r) => (
+                <li key={r.model} className={r.ok ? 'text-success' : 'text-danger'}>
+                  <span className="font-mono">{r.model}</span> : {r.ok ? '✓ OK' : r.message}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <Row label={t('settings.model')}>
           <ModelSelect value={settings.model} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
