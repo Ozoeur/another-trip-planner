@@ -1043,6 +1043,16 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
           <IconChevronRight size={18} className="text-label-3" />
         </button>
       )}
+      {/* Accès permanent au mode « Sur place » (pas seulement le jour J). */}
+      {todayIdx < 0 && !progress && day.stops.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setTodayOpen(true)}
+          className="mb-4 inline-flex min-h-[40px] items-center gap-2 rounded-full border border-separator px-3.5 text-[0.9375rem] font-semibold"
+        >
+          <IconLocate size={18} className="text-brand" /> {t('today.open')}
+        </button>
+      )}
 
       {generatingThis ? (
         <GenerationPanel app={app} dayIdx={idx} />
