@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppState } from '../state';
 import { useI18n } from '../i18n';
 import { OptionsForm } from './OptionsForm';
@@ -9,7 +9,17 @@ import type { ExtraProviderId, ProviderSettings } from '../types';
 import { useId } from 'react';
 import { IconDownload, IconExternal, IconUpload } from './icons';
 
-const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+/** Suggestions par défaut ; la liste réelle des modèles de la clé les remplace dès qu'elle est chargée. */
+const MODELS = [
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+];
 
 export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boolean; onClose: () => void }) {
   const { t } = useI18n();
@@ -18,6 +28,17 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ model: string; ok: boolean; message: string }[] | null>(null);
   const [available, setAvailable] = useState<ModelInfo[] | null>(null);
+  const geminiKey = resolveApiKey(settings);
+  useEffect(() => {
+    if (!open || !geminiKey) return;
+    let alive = true;
+    listModels(geminiKey)
+      .then((m) => alive && setAvailable(m))
+      .catch(() => alive && setAvailable(null));
+    return () => {
+      alive = false;
+    };
+  }, [open, geminiKey]);
   const runTest = async () => {
     setTesting(true);
     setTestResult(null);
@@ -65,6 +86,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent">
               {t('settings.apiKey.get')} <IconExternal size={13} />
             </a>
+            <span className="mt-1 block">{t('settings.model.hint')}</span>
           </>
         }
       >
@@ -88,10 +110,10 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             </button>
           </div>
         </div>
-        <Row label={t('settings.model')}>
+        <Row label={t('settings.model')} stacked>
           <ModelSelect value={settings.model} available={available} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
         </Row>
-        <Row label={<span className="text-[15px]">{t('settings.fallbackModel')}</span>}>
+        <Row label={t('settings.fallbackModel')} stacked>
           <ModelSelect value={settings.fallbackModel} available={available} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
         </Row>
       </Section>
@@ -151,16 +173,32 @@ function ModelSelect({
   className: string;
   label: string;
 }) {
-  const base = available?.length ? available.map((m) => m.id) : MODELS;
-  const options = base.includes(value) ? base : [value, ...base];
+  const { t } = useI18n();
+  const id = useId();
+  // Champ libre : n'importe quel modèle Gemini (ex. gemini-3.5-flash), avec suggestions.
+  const options = [...new Set([...(available?.map((m) => m.id) ?? []), ...MODELS])];
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={className}>
-      {options.map((m) => (
-        <option key={m} value={m}>
-          {m}
-        </option>
-      ))}
-    </select>
+    <>
+      <input
+        aria-label={label}
+        list={`${id}-models`}
+        value={value}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        placeholder="gemini-…"
+        onChange={(e) => onChange(e.target.value.trim())}
+        onFocus={(e) => e.target.select()}
+        className={`${className} w-full max-w-none font-mono text-[15px]`}
+      />
+      <datalist id={`${id}-models`}>
+        {options.map((m) => (
+          <option key={m} value={m}>
+            {available?.find((a) => a.id === m)?.label ?? (available ? t('settings.model.notListed') : '')}
+          </option>
+        ))}
+      </datalist>
+    </>
   );
 }
 
