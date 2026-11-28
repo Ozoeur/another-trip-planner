@@ -20,7 +20,7 @@ export function VisitedSheet({ app, open, onClose }: { app: AppState; open: bool
 
   return (
     <Sheet open={open} onClose={onClose} tall title={t('visited.title')} trailing={<Button variant="plain" className="font-bold" onClick={onClose}>{t('common.done')}</Button>}>
-      <p className="mb-5 px-1 text-[15px] text-label-2">{t('visited.hint')}</p>
+      <p className="mb-5 px-1 text-[0.9375rem] text-label-2">{t('visited.hint')}</p>
       {cities.length === 0 && <p className="py-10 text-center text-label-2">{t('visited.empty')}</p>}
       {cities.map((city) => (
         <Section

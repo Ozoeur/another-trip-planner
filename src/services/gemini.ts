@@ -1,4 +1,3 @@
-import type { GoogleGenAI } from '@google/genai';
 import type { Day, ExtraProviderId, Language, MealKind, Settings, Stop, Trip } from '../types';
 import { HttpError, PROVIDERS, chatJson, listProviderModels, pickProviderModel, providerMeta } from './providers';
 import { uid } from '../lib/id';
@@ -38,14 +37,14 @@ export class AiError extends Error {
   }
 }
 
-let cached: { key: string; client: GoogleGenAI } | null = null;
-/** Le SDK est chargé à la demande pour alléger le premier affichage. */
-async function client(apiKey: string): Promise<GoogleGenAI> {
-  if (!cached || cached.key !== apiKey) {
-    const { GoogleGenAI } = await import('@google/genai');
-    cached = { key: apiKey, client: new GoogleGenAI({ apiKey, apiVersion: 'v1beta' }) };
+/** API REST Gemini (v1beta) appelée directement : pas de bibliothèque à télécharger (≈ 390 Ko de moins). */
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
+
+/** Erreur HTTP de l'API Gemini, au format attendu par classify() (status + message JSON). */
+class GeminiHttpError extends Error {
+  constructor(public status: number, body: string) {
+    super(body || `HTTP ${status}`);
   }
-  return cached.client;
 }
 
 export function resolveApiKey(settings: Settings): string {
@@ -105,38 +104,64 @@ export function thinkingFor(model: string): Record<string, unknown> | undefined 
 const noThinking = new Set<string>();
 
 async function callModel(apiKey: string, model: string, prompt: string, schema: unknown, structured: boolean, opts: CallOptions = {}): Promise<string> {
-  const ai = await client(apiKey);
-  const contents = structured
+  const text = structured
     ? prompt
     : `${prompt}\n\nRespond ONLY with a JSON object that follows this JSON schema (no markdown, no comments):\n${JSON.stringify(schema)}`;
   const base: Record<string, unknown> = structured
     ? { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.7 }
     : { responseMimeType: 'application/json', temperature: 0.7 };
-  if (opts.signal) base.abortSignal = opts.signal;
-  const run = async (config: Record<string, unknown>) => {
-    if (opts.onText) {
-      const stream = await ai.models.generateContentStream({ model, contents, config });
-      let text = '';
-      for await (const chunk of stream) {
-        text += chunk.text ?? '';
-        opts.onText(text);
+  const run = async (generationConfig: Record<string, unknown>) => {
+    const stream = !!opts.onText;
+    const url = `${GEMINI_API}/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      signal: opts.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig }),
+    });
+    if (!res.ok) throw new GeminiHttpError(res.status, await res.text());
+    type Chunk = { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    const partsText = (c: Chunk) =>
+      (c.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => !p.thought)
+        .map((p) => p.text ?? '')
+        .join('');
+    if (!stream) return partsText((await res.json()) as Chunk).trim();
+    // Flux SSE : lignes « data: {…} », chaque morceau complète le texte.
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let out = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line.startsWith('data:')) continue;
+        try {
+          out += partsText(JSON.parse(line.slice(5)) as Chunk);
+          opts.onText!(out);
+        } catch {
+          /* ligne incomplète */
+        }
       }
-      return text.trim();
     }
-    const res = await ai.models.generateContent({ model, contents, config });
-    return res.text?.trim() ?? '';
+    return out.trim();
   };
   const thinking = noThinking.has(model) ? undefined : thinkingFor(model);
-  let text: string;
+  let out: string;
   try {
-    text = await run(thinking ? { ...base, thinkingConfig: thinking } : base);
+    out = await run(thinking ? { ...base, thinkingConfig: thinking } : base);
   } catch (err) {
     if (!thinking || opts.signal?.aborted || !/thinking/i.test(errorDetail(err))) throw err;
     noThinking.add(model); // réglage refusé par ce modèle : on réessaie sans
-    text = await run(base);
+    out = await run(base);
   }
-  if (!text) throw new AiError('BAD_RESPONSE', `${model}: réponse vide`);
-  return extractJson(text);
+  if (!out) throw new AiError('BAD_RESPONSE', `${model}: réponse vide`);
+  return extractJson(out);
 }
 
 /* ---------- Chaîne de fournisseurs ---------- */

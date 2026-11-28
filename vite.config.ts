@@ -15,7 +15,10 @@ const devRelay = (): Plugin => ({
       for await (const c of req) chunks.push(c as Buffer);
       const request = new Request(`http://localhost${req.originalUrl ?? req.url}`, {
         method: req.method,
-        headers: { authorization: String(req.headers.authorization ?? '') },
+        headers: {
+          authorization: String(req.headers.authorization ?? ''),
+          origin: String(req.headers.origin ?? req.headers.referer ?? 'http://localhost'),
+        },
         body: req.method === 'POST' ? Buffer.concat(chunks).toString() : undefined,
       });
       const response = await relay(request);
@@ -36,7 +39,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['brand/icon/favicon.svg', 'brand/icon/favicon.ico', 'brand/png/app-icon-180.png', 'brand/logo/*.svg'],
       manifest: {
         name: 'Another Trip Planner',
@@ -66,7 +69,7 @@ export default defineConfig({
             options: { cacheName: 'lazy-libs', expiration: { maxEntries: 5 } },
           },
           {
-            urlPattern: /^https:\/\/[abc]?\.?tile\.openstreetmap\.org\//,
+            urlPattern: /^https:\/\/([abc]\.)?tile\.openstreetmap\.org\//,
             handler: 'CacheFirst',
             options: { cacheName: 'osm-tiles', expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 14 } },
           },
@@ -85,5 +88,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { environment: 'node' },
+  test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

@@ -40,7 +40,7 @@ export function NearbySheet({ app }: { app: AppState }) {
 
   return (
     <Sheet open={!!target && !!stop} onClose={close} title={t('nearby.title')} leading={<Button variant="plain" onClick={close}>{t('common.cancel')}</Button>}>
-      {stop && <p className="mb-4 px-1 text-[15px] text-label-2">{t('nearby.hint', { name: stop.name })}</p>}
+      {stop && <p className="mb-4 px-1 text-[0.9375rem] text-label-2">{t('nearby.hint', { name: stop.name })}</p>}
       {loading && (
         <div className="flex items-center justify-center gap-3 py-12 text-label-2" role="status">
           <Spinner size={22} className="text-brand" /> {t('nearby.loading')}
@@ -53,12 +53,12 @@ export function NearbySheet({ app }: { app: AppState }) {
             <li key={s.id} className="flex items-start gap-3 rounded-[14px] bg-surface p-3.5">
               <CategoryIcon category={s.category} size={20} className={s.meal ? 'mt-0.5 shrink-0 text-meal' : 'mt-0.5 shrink-0 text-brand'} />
               <div className="min-w-0 flex-1">
-                <p className="text-[17px] leading-snug font-semibold">{s.name}</p>
-                <p className="mt-0.5 text-[13px] text-label-2">
+                <p className="text-[1.0625rem] leading-snug font-semibold">{s.name}</p>
+                <p className="mt-0.5 text-[0.8125rem] text-label-2">
                   {t(`stop.cat.${s.category}` as MessageKey)} · {formatDuration(s.durationMin, lang)} ·{' '}
                   {s.detourKm < 0.3 ? t('nearby.onWay') : t('nearby.detour', { km: s.detourKm.toLocaleString(lang, { maximumFractionDigits: 1 }) })}
                 </p>
-                {s.description && <p className="mt-1 text-[15px] leading-snug text-label-2">{s.description}</p>}
+                {s.description && <p className="mt-1 text-[0.9375rem] leading-snug text-label-2">{s.description}</p>}
               </div>
               <Button
                 variant="tinted"

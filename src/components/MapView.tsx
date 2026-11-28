@@ -52,6 +52,7 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { zoomControl: false, attributionControl: true }).setView([46.6, 2.4], 5);
     L.control.zoom({ position: 'bottomright' }).addTo(map.current);
+    // Fond OpenStreetMap ; en thème sombre, il est assombri par un filtre CSS (aucun fond sombre gratuit sans clé).
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -117,9 +118,9 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
         zIndexOffset: selected ? 1000 : 0,
       })
         .bindPopup(
-          `<div style="padding:12px 14px"><div style="font-size:13px;color:var(--label-2)">${esc(s.time ?? '')}</div><strong style="font-size:16px">${esc(
+          `<div style="padding:12px 14px"><div style="font-size:0.8125rem;color:var(--label-2)">${esc(s.time ?? '')}</div><strong style="font-size:1rem">${esc(
             s.name,
-          )}</strong>${s.description ? `<p style="margin:4px 0 0;font-size:14px;color:var(--label-2)">${esc(s.description)}</p>` : ''}${
+          )}</strong>${s.description ? `<p style="margin:4px 0 0;font-size:0.875rem;color:var(--label-2)">${esc(s.description)}</p>` : ''}${
             !s.placeholder
               ? `<button type="button" class="atp-popup-nearby" style="display:block;margin-top:8px;min-height:36px;font-weight:600;color:var(--accent)">+ ${esc(t('nearby.action'))}</button>`
               : ''
@@ -148,6 +149,21 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
     });
     bounds.current = latlngs.length ? L.latLngBounds(latlngs) : null;
   }, [trip, day, selectedStopId, setSelectedStopId, showPills, setTab, t]);
+
+  // Position de l'utilisateur (mode « Aujourd'hui ») : point bleu avec halo de précision.
+  const userLayer = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    userLayer.current ??= L.layerGroup().addTo(m);
+    userLayer.current.clearLayers();
+    const p = app.userPos;
+    if (!p) return;
+    L.circle([p.lat, p.lng], { radius: Math.min(p.accuracy, 300), color: 'var(--route)', weight: 1, fillOpacity: 0.12 }).addTo(userLayer.current);
+    L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 3, fillColor: 'var(--route)', fillOpacity: 1 })
+      .bindTooltip(t('map.you'))
+      .addTo(userLayer.current);
+  }, [app.userPos, t]);
 
   // Étape choisie dans la liste : la carte la montre si elle est hors champ.
   useEffect(() => {
@@ -182,7 +198,7 @@ export function MapView({ app, showPills = true }: { app: AppState; showPills?: 
       )}
       {!trip && (
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[500] flex justify-center">
-          <p className="chrome rounded-full px-4 py-2 text-[15px] text-label-2">{t('map.empty')}</p>
+          <p className="chrome rounded-full px-4 py-2 text-[0.9375rem] text-label-2">{t('map.empty')}</p>
         </div>
       )}
     </div>

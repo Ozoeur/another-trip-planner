@@ -129,13 +129,21 @@ body,
   height: 100%;
 }
 
+/* Sur iPhone / iPad, la taille du texte suit le réglage « Taille du texte » (Dynamic Type) :
+   toutes les tailles sont en rem, relatives à cette base. */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--label);
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -220,8 +228,9 @@ body {
   font-family: var(--font-sans);
   background: var(--surface-2);
 }
+/* Carte sombre : tuiles OSM inversées, teintes recalées (lisible, moins éblouissant la nuit). */
 [data-theme='dark'] .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.6);
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.92) saturate(0.55);
 }
 .leaflet-control-attribution {
   font-size: 11px;
@@ -267,4 +276,20 @@ input[type='time']::-webkit-calendar-picker-indicator {
 /* Titres d'écran : Inter grande taille (dessin Display via l'axe opsz). */
 .font-display {
   letter-spacing: -0.03em;
+}
+
+/* Impression / PDF : seule la version imprimable est visible (les feuilles sont dans body). */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    background: #fff;
+  }
+  body > *:not(#root) {
+    display: none !important;
+  }
+  @page {
+    margin: 14mm;
+  }
 }

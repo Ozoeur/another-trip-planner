@@ -65,7 +65,7 @@ export function PlaceField({ label, placeholder, value, onSelect, onClear, viewb
 
   return (
     <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
-      <label htmlFor={id} className="block text-[13px] text-label-2">
+      <label htmlFor={id} className="block text-[0.8125rem] text-label-2">
         {label}
       </label>
       <div className="flex items-center gap-2">
@@ -99,7 +99,7 @@ export function PlaceField({ label, placeholder, value, onSelect, onClear, viewb
               choose(results[Math.max(0, active)]);
             }
           }}
-          className="min-h-[32px] w-full bg-transparent text-[17px] outline-none placeholder:text-label-3"
+          className="min-h-[32px] w-full bg-transparent text-[1.0625rem] outline-none placeholder:text-label-3"
         />
         {loading && <Spinner size={16} className="text-label-3" />}
         {text && !loading && (
@@ -118,7 +118,7 @@ export function PlaceField({ label, placeholder, value, onSelect, onClear, viewb
           </button>
         )}
       </div>
-      {hint && <p className="mt-0.5 text-[13px] text-label-2">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[0.8125rem] text-label-2">{hint}</p>}
       {open && results.length > 0 && (
         <ul id={`${id}-list`} role="listbox" className="fade-enter -mx-4 mt-2 border-t border-separator/70">
           {results.map((r, i) => (
@@ -130,8 +130,8 @@ export function PlaceField({ label, placeholder, value, onSelect, onClear, viewb
               onClick={() => choose(r)}
               className={cx('min-h-[48px] cursor-pointer border-b border-separator/60 py-2 pr-4 pl-11 last:border-b-0', i === active ? 'bg-surface-2' : 'hover:bg-surface-2')}
             >
-              <div className="text-[16px] font-medium">{r.name}</div>
-              <div className="truncate text-[13px] text-label-2">{r.displayName}</div>
+              <div className="text-[1rem] font-medium">{r.name}</div>
+              <div className="truncate text-[0.8125rem] text-label-2">{r.displayName}</div>
             </li>
           ))}
         </ul>

@@ -55,13 +55,13 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
           <IconGear />
         </IconButton>
       </div>
-      <h1 className="font-display pb-4 text-[34px] leading-tight font-bold">{t('plan.title')}</h1>
+      <h1 className="font-display pb-4 text-[2.125rem] leading-tight font-bold">{t('plan.title')}</h1>
 
       {!hasKey && (
         <div className="mb-5 flex items-start gap-3 rounded-[12px] bg-accent-soft p-4">
           <IconSparkles className="mt-0.5 shrink-0 text-brand" />
           <div className="flex-1">
-            <p className="text-[15px]">{t('plan.noKey')}</p>
+            <p className="text-[0.9375rem]">{t('plan.noKey')}</p>
             <Button variant="tinted" className="mt-3 bg-bg" onClick={onOpenSettings}>
               {t('plan.addKey')}
             </Button>
@@ -80,7 +80,7 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
           ]}
         />
       </div>
-      <p className="mb-5 px-1 text-[13px] text-label-2">{t(draft.mode === 'base' ? 'plan.mode.base.hint' : 'plan.mode.roadtrip.hint')}</p>
+      <p className="mb-5 px-1 text-[0.8125rem] text-label-2">{t(draft.mode === 'base' ? 'plan.mode.base.hint' : 'plan.mode.roadtrip.hint')}</p>
 
       {draft.mode === 'base' ? (
         <>
@@ -104,6 +104,46 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
               onClear={() => patch({ lodging: undefined })}
             />
           </Section>
+          {draft.numDays > 1 && (
+            <Section title={(draft.stays ?? []).length ? t('stays.title') : undefined} footer={(draft.stays ?? []).length ? t('stays.hint') : undefined}>
+              {(draft.stays ?? []).map((st, k) => (
+                <div key={k}>
+                  <Row label={t('stays.from')}>
+                    <div className="flex items-center gap-1">
+                      <Stepper
+                        label={t('stays.from')}
+                        value={Math.min(st.fromDay, draft.numDays)}
+                        min={2}
+                        max={draft.numDays}
+                        onChange={(fromDay) => patch({ stays: (draft.stays ?? []).map((x, j) => (j === k ? { ...x, fromDay } : x)) })}
+                      />
+                      <IconButton label={t('common.remove')} className="!text-danger" onClick={() => patch({ stays: (draft.stays ?? []).filter((_, j) => j !== k) })}>
+                        <IconTrash size={20} />
+                      </IconButton>
+                    </div>
+                  </Row>
+                  <PlaceField
+                    label={t('plan.lodging')}
+                    placeholder={t('plan.lodging.placeholder')}
+                    icon={<IconBed size={18} />}
+                    value={st.place}
+                    onSelect={(r) => patch({ stays: (draft.stays ?? []).map((x, j) => (j === k ? { ...x, place: { ...toPlace(r), city: r.city ?? r.name } } : x)) })}
+                    onClear={() => patch({ stays: (draft.stays ?? []).map((x, j) => (j === k ? { ...x, place: undefined } : x)) })}
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                className="flex min-h-[44px] w-full items-center gap-2 px-4 text-left text-[0.9375rem] font-medium text-accent"
+                onClick={() => {
+                  const last = Math.max(1, ...(draft.stays ?? []).map((x) => x.fromDay));
+                  patch({ stays: [...(draft.stays ?? []), { fromDay: Math.min(draft.numDays, last + 1) }] });
+                }}
+              >
+                <IconPlus size={18} /> {t('stays.add')}
+              </button>
+            </Section>
+          )}
           <Section footer={t('plan.startDate.hint')}>
             <Row label={t('plan.days')}>
               <Stepper label={t('plan.days')} value={draft.numDays} min={1} max={14} onChange={(numDays) => patch({ numDays })} />
@@ -126,12 +166,12 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2">
                       {loop && (
-                        <span className="rounded-full bg-success/15 px-2 py-0.5 text-[12px] font-semibold text-success">↻ {t('plan.loop')}</span>
+                        <span className="rounded-full bg-success/15 px-2 py-0.5 text-[0.75rem] font-semibold text-success">↻ {t('plan.loop')}</span>
                       )}
                     </span>
                     <span className="flex">
                       {rd.start && !loop && (
-                        <button type="button" className="min-h-[44px] px-2 text-[13px] font-medium text-accent" onClick={() => setRoadDay(i, { end: rd.start })}>
+                        <button type="button" className="min-h-[44px] px-2 text-[0.8125rem] font-medium text-accent" onClick={() => setRoadDay(i, { end: rd.start })}>
                           {t('plan.sameAsStart')}
                         </button>
                       )}
@@ -186,8 +226,8 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
           className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] bg-surface px-4 py-2 text-left"
         >
           <span>
-            <span className="block text-[17px] font-medium">{t('plan.options')}</span>
-            <span className="block text-[13px] text-label-2">{summary}</span>
+            <span className="block text-[1.0625rem] font-medium">{t('plan.options')}</span>
+            <span className="block text-[0.8125rem] text-label-2">{summary}</span>
           </span>
           <IconChevronDown className={cx('shrink-0 text-label-3 transition-transform', optionsOpen && 'rotate-180')} />
         </button>
@@ -199,11 +239,11 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
       </section>
 
       {error && (
-        <p role="alert" className="mb-3 text-center text-[15px] text-danger">
+        <p role="alert" className="mb-3 text-center text-[0.9375rem] text-danger">
           {error}
         </p>
       )}
-      {trip && !isSaved && !busy && <p className="mb-3 text-center text-[13px] text-label-2">{t('plan.replaceWarning')}</p>}
+      {trip && !isSaved && !busy && <p className="mb-3 text-center text-[0.8125rem] text-label-2">{t('plan.replaceWarning')}</p>}
       <Button variant="filled" size="lg" className="w-full" disabled={busy || !hasKey} onClick={submit}>
         {busy ? (
           <>
@@ -241,7 +281,7 @@ export function DateRow({ value, onChange }: { value: string; onChange: (v: stri
           value={value}
           min={iso(now)}
           onChange={(e) => onChange(e.target.value)}
-          className="tabular min-h-[36px] rounded-[8px] bg-surface-3/70 px-2.5 text-[17px] outline-none"
+          className="tabular min-h-[36px] rounded-[8px] bg-surface-3/70 px-2.5 text-[1.0625rem] outline-none"
         />
       </Row>
       <div className="flex flex-wrap gap-2 px-4 py-2.5">

@@ -20,7 +20,7 @@ export function Button({ variant = 'tinted', size = 'md', className, ...rest }: 
       {...rest}
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-[opacity,background-color,transform] active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100',
-        size === 'lg' ? 'min-h-[50px] px-5 text-[17px]' : 'min-h-[44px] px-4 text-[15px]',
+        size === 'lg' ? 'min-h-[50px] px-5 text-[1.0625rem]' : 'min-h-[44px] px-4 text-[0.9375rem]',
         variant === 'filled' && 'bg-primary text-on-primary',
         variant === 'tinted' && 'border border-separator bg-transparent text-label',
         variant === 'plain' && 'text-accent',
@@ -78,7 +78,7 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cx(
-              'min-h-[36px] flex-1 rounded-[8px] px-2 text-[14px] font-semibold transition-all',
+              'min-h-[36px] flex-1 rounded-[8px] px-2 text-[0.875rem] font-semibold transition-all',
               active ? 'bg-bg text-label ring-1 ring-separator' : 'text-label-2',
             )}
           >
@@ -171,7 +171,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       aria-pressed={selected}
       onClick={onClick}
       className={cx(
-        'min-h-[36px] rounded-full px-3.5 text-[15px] font-medium transition-colors',
+        'min-h-[36px] rounded-full px-3.5 text-[0.9375rem] font-medium transition-colors',
         selected ? 'bg-accent-soft text-accent ring-1 ring-accent' : 'bg-surface-3/70 text-label',
       )}
     >
@@ -185,9 +185,9 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
 export function Section({ title, footer, children }: { title?: string; footer?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-7">
-      {title && <h3 className="mb-1.5 px-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-label-2">{title}</h3>}
+      {title && <h3 className="mb-1.5 px-4 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-label-2">{title}</h3>}
       <div className="overflow-hidden rounded-[14px] bg-surface">{children}</div>
-      {footer && <div className="mt-1.5 px-4 text-[13px] text-label-2">{footer}</div>}
+      {footer && <div className="mt-1.5 px-4 text-[0.8125rem] text-label-2">{footer}</div>}
     </section>
   );
 }
@@ -200,7 +200,7 @@ export function Row({ label, children, htmlFor, stacked }: { label: ReactNode; c
         stacked ? 'flex-col items-stretch py-3' : 'items-center justify-between',
       )}
     >
-      <label htmlFor={htmlFor} className="text-[17px]">
+      <label htmlFor={htmlFor} className="text-[1.0625rem]">
         {label}
       </label>
       {children}
@@ -226,10 +226,10 @@ export function TextField({
   autoFocus?: boolean;
 }) {
   const id = useId();
-  const cls = 'w-full bg-transparent text-[17px] outline-none placeholder:text-label-3';
+  const cls = 'w-full bg-transparent text-[1.0625rem] outline-none placeholder:text-label-3';
   return (
     <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
-      <label htmlFor={id} className="block text-[13px] text-label-2">
+      <label htmlFor={id} className="block text-[0.8125rem] text-label-2">
         {label}
       </label>
       {multiline ? (
@@ -268,7 +268,24 @@ export function Sheet({
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      // Le focus clavier reste dans la feuille (VoiceOver, clavier).
+      if (e.key !== 'Tab' || !panel.current) return;
+      const items = [...panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
     const t = setTimeout(() => panel.current?.focus(), 30);
     return () => {
@@ -319,7 +336,7 @@ export function Sheet({
         </div>
         <header className="grid grid-cols-[1fr_auto_1fr] items-center px-2 pb-2 md:pt-3">
           <div className="justify-self-start">{leading}</div>
-          <h2 id={titleId} className="px-2 text-center text-[17px] font-semibold">
+          <h2 id={titleId} className="px-2 text-center text-[1.0625rem] font-semibold">
             {title}
           </h2>
           <div className="justify-self-end">{trailing}</div>
@@ -365,14 +382,14 @@ export function ConfirmDialog({
       <div className="fade-enter absolute inset-0 bg-black/40" onClick={onCancel} aria-hidden />
       <div role="alertdialog" aria-modal="true" aria-label={title} className="fade-enter relative w-full max-w-[300px] overflow-hidden rounded-[14px] bg-surface text-center">
         <div className="px-4 pt-5 pb-4">
-          <h2 className="text-[17px] font-semibold">{title}</h2>
-          {message && <p className="mt-1 text-[13px] text-label-2">{message}</p>}
+          <h2 className="text-[1.0625rem] font-semibold">{title}</h2>
+          {message && <p className="mt-1 text-[0.8125rem] text-label-2">{message}</p>}
         </div>
         <div className="grid grid-cols-2 border-t border-separator/70">
-          <button ref={cancelRef} type="button" onClick={onCancel} className="min-h-[46px] border-r border-separator/70 text-[17px] text-accent">
+          <button ref={cancelRef} type="button" onClick={onCancel} className="min-h-[46px] border-r border-separator/70 text-[1.0625rem] text-accent">
             {t('common.cancel')}
           </button>
-          <button type="button" onClick={onConfirm} className={cx('min-h-[46px] text-[17px] font-semibold', destructive ? 'text-danger' : 'text-accent')}>
+          <button type="button" onClick={onConfirm} className={cx('min-h-[46px] text-[1.0625rem] font-semibold', destructive ? 'text-danger' : 'text-accent')}>
             {confirmLabel}
           </button>
         </div>
@@ -454,7 +471,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
                   item.onSelect();
                 }}
                 className={cx(
-                  'flex min-h-[44px] w-full items-center justify-between gap-3 border-b border-separator/60 px-4 text-left text-[17px] last:border-b-0 hover:bg-surface-2 disabled:opacity-40',
+                  'flex min-h-[44px] w-full items-center justify-between gap-3 border-b border-separator/60 px-4 text-left text-[1.0625rem] last:border-b-0 hover:bg-surface-2 disabled:opacity-40',
                   item.destructive ? 'text-danger' : 'text-label',
                 )}
               >

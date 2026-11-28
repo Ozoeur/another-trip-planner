@@ -220,6 +220,11 @@ export const IconCalendar = (p: P) => (
   </svg>
 );
 
+export const IconGrip = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={3} />
+  </svg>
+);
 export const IconPin = (p: P) => (
   <svg {...base(p)}>
     <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" />

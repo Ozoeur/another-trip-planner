@@ -15,7 +15,7 @@ export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited
   return (
     <div className="mx-auto w-full max-w-[640px] px-4 pb-10">
       <div className="flex items-center justify-between pt-5 pb-4">
-        <h1 className="font-display text-[34px] leading-tight font-bold">{t('trips.title')}</h1>
+        <h1 className="font-display text-[2.125rem] leading-tight font-bold">{t('trips.title')}</h1>
         <IconButton label={t('it.visited')} onClick={onOpenVisited}>
           <IconHistory />
         </IconButton>
@@ -24,8 +24,8 @@ export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited
       {app.trips.length === 0 ? (
         <div className="flex flex-col items-center px-6 py-14 text-center">
           <IconSuitcase size={52} className="text-label-3" />
-          <h2 className="mt-4 text-[20px] font-bold">{t('trips.empty.title')}</h2>
-          <p className="mt-1 text-[15px] text-label-2">{t('trips.empty.body')}</p>
+          <h2 className="mt-4 text-[1.25rem] font-bold">{t('trips.empty.title')}</h2>
+          <p className="mt-1 text-[0.9375rem] text-label-2">{t('trips.empty.body')}</p>
         </div>
       ) : (
         <Section>
@@ -43,16 +43,16 @@ export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited
                       setRenaming(null);
                     }}
                     onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                    className="m-2 min-h-[44px] flex-1 rounded-[8px] bg-surface-2 px-3 text-[17px] outline-none"
+                    className="m-2 min-h-[44px] flex-1 rounded-[8px] bg-surface-2 px-3 text-[1.0625rem] outline-none"
                   />
                 ) : (
                   <button type="button" onClick={() => app.openTrip(trip)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left">
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
-                        <span className="truncate text-[17px] font-medium">{trip.name}</span>
-                        {current && <span className="shrink-0 rounded-full bg-accent-soft px-2 text-[12px] font-semibold text-accent">{t('trips.current')}</span>}
+                        <span className="truncate text-[1.0625rem] font-medium">{trip.name}</span>
+                        {current && <span className="shrink-0 rounded-full bg-accent-soft px-2 text-[0.75rem] font-semibold text-accent">{t('trips.current')}</span>}
                       </span>
-                      <span className="block truncate text-[13px] text-label-2">
+                      <span className="block truncate text-[0.8125rem] text-label-2">
                         {[
                           trip.mode === 'roadtrip' ? t('plan.mode.roadtrip') : t('plan.mode.base'),
                           t('trips.days', { n: trip.days.length }),

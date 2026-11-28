@@ -98,14 +98,14 @@ export function AddStopSheet({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('add.searchPlaceholder')}
-          className="w-full bg-transparent text-[17px] outline-none placeholder:text-label-2"
+          className="w-full bg-transparent text-[1.0625rem] outline-none placeholder:text-label-2"
           enterKeyHint="search"
         />
         {loading && <Spinner size={16} className="text-label-2" />}
       </label>
       {!meal && (
         <div className="mb-4">
-          <p className="mb-1.5 px-1 text-[13px] text-label-2">{t('add.position')}</p>
+          <p className="mb-1.5 px-1 text-[0.8125rem] text-label-2">{t('add.position')}</p>
           <Segmented
             label={t('add.position')}
             value={position}
@@ -128,10 +128,10 @@ export function AddStopSheet({
               className="relative flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-2 text-left after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden hover:bg-surface-2"
             >
               <span className="min-w-0">
-                <span className="block truncate text-[17px]">{r.name}</span>
-                <span className="block truncate text-[13px] text-label-2">{r.displayName}</span>
+                <span className="block truncate text-[1.0625rem]">{r.name}</span>
+                <span className="block truncate text-[0.8125rem] text-label-2">{r.displayName}</span>
               </span>
-              <span className="shrink-0 text-[15px] font-semibold text-accent">{t('add.add')}</span>
+              <span className="shrink-0 text-[0.9375rem] font-semibold text-accent">{t('add.add')}</span>
             </button>
           ))}
         </Section>

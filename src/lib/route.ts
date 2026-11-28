@@ -113,6 +113,8 @@ export function schedule(day: Day, legs: Leg[], options: TripOptions): Day {
     const leg = legs[hasStart ? i + 1 : i];
     const isFirstNoStart = !hasStart && i === 0;
     if (leg && !isFirstNoStart) clock += leg.minutes;
+    // « Je suis en retard » : rien avant l'heure de reprise.
+    if (day.resume?.stopId === stop.id) clock = Math.max(clock, toMinutes(day.resume.time) ?? clock);
     const fixed = toMinutes(stop.fixedTime);
     const mealTime = stop.meal ? toMinutes(options.meals[stop.meal]?.time) : null;
     if (fixed !== null) clock = Math.max(clock, fixed);
@@ -178,4 +180,35 @@ export function insertMealPlaceholders(
     });
   });
   return result;
+}
+
+/* ---------- Budget ---------- */
+
+/** Prix moyen d'un repas par personne (€) selon la gamme de prix, si l'IA n'a pas donné de coût. */
+const MEAL_PRICE: Record<'breakfast' | 'lunch' | 'dinner', number[]> = {
+  breakfast: [8, 14, 22, 35],
+  lunch: [15, 28, 50, 85],
+  dinner: [18, 35, 60, 100],
+};
+
+/** Coût estimé d'une étape par personne. null : inconnu (lieu sans estimation). */
+export function stopCost(stop: Stop, priceLevels: number[] = [1, 2]): number | null {
+  if (typeof stop.cost === 'number') return stop.cost;
+  if (stop.meal) {
+    const level = stop.priceLevel ?? (Math.round(priceLevels.reduce((a, b) => a + b, 0) / (priceLevels.length || 1)) || 2);
+    return MEAL_PRICE[stop.meal][Math.min(4, Math.max(1, level)) - 1];
+  }
+  return null;
+}
+
+/** Budget d'une journée par personne ; `partial` si certaines étapes n'ont pas d'estimation. */
+export function dayBudget(day: Day, priceLevels?: number[]): { total: number; partial: boolean } {
+  let total = 0;
+  let partial = false;
+  for (const s of day.stops) {
+    const c = stopCost(s, priceLevels);
+    if (c === null) partial = true;
+    else total += c;
+  }
+  return { total, partial };
 }

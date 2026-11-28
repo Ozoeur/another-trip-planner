@@ -81,3 +81,22 @@ describe('bascule entre fournisseurs', () => {
     await expect(generateDay(settings({ openrouter: { apiKey: 'o', model: 'openrouter/free' } }), trip, 0, [])).rejects.toMatchObject({ code: 'QUOTA' });
   });
 });
+
+describe('relais /api/llm', () => {
+  it('origines autorisées', async () => {
+    const { isAllowedOrigin } = await import('../../api/_relay');
+    expect(isAllowedOrigin('https://another-trip-planner.vercel.app', '')).toBe(true);
+    expect(isAllowedOrigin('https://another-trip-planner-git-main-ozoeur.vercel.app', '')).toBe(true);
+    expect(isAllowedOrigin('http://localhost:5174', '')).toBe(true);
+    expect(isAllowedOrigin('https://evil.example.com', '')).toBe(false);
+    expect(isAllowedOrigin(null, '')).toBe(false);
+    expect(isAllowedOrigin('https://mon-site.fr', 'https://mon-site.fr')).toBe(true);
+  });
+  it('limite de débit par IP', async () => {
+    const { rateLimited } = await import('../../api/_relay');
+    const now = 1_000_000;
+    for (let i = 0; i < 40; i++) expect(rateLimited('1.2.3.4', now)).toBe(false);
+    expect(rateLimited('1.2.3.4', now)).toBe(true);
+    expect(rateLimited('1.2.3.4', now + 6 * 60 * 1000)).toBe(false);
+  });
+});

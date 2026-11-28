@@ -16,6 +16,8 @@ import {
   saveVisited,
 } from './lib/storage';
 import { uid } from './lib/id';
+import { samePlace } from './lib/geo';
+import { requestPersistentStorage } from './lib/idb';
 import { addDays } from './lib/time';
 import { insertMealPlaceholders, optimizeStops } from './lib/route';
 import { routeDay } from './services/routing';
@@ -36,6 +38,8 @@ export interface Draft {
   numDays: number;
   startDate: string;
   roadDays: { start?: Place; end?: Place }[];
+  /** Point fixe : changements d'hébergement en cours de séjour (ex. 3 nuits à Lisbonne puis Porto). */
+  stays?: { fromDay: number; place?: Place }[];
   options: TripOptions;
 }
 
@@ -86,6 +90,12 @@ export function draftFromTrip(tr: Trip): Draft {
     cityBounds: tr.cityBounds,
     lodging: tr.lodging,
     numDays: tr.days.length,
+    stays:
+      tr.mode === 'base'
+        ? tr.days
+            .map((d, i) => ({ fromDay: i + 1, place: d.start }))
+            .filter((s, i, all) => i > 0 && s.place && !samePlace(s.place, all[i - 1].place))
+        : [],
     startDate: '',
     roadDays: tr.mode === 'roadtrip' ? tr.days.map((d) => ({ start: d.start, end: d.end })) : [{}],
     options: mergeOptions(tr.options),
@@ -94,7 +104,11 @@ export function draftFromTrip(tr: Trip): Draft {
 
 /** Clé "ville" pour les lieux visités. */
 export function cityKeyFor(trip: Trip, day?: Day, stop?: Stop): string {
-  if (trip.mode === 'base') return trip.city ?? '';
+  if (trip.mode === 'base') {
+    // Plusieurs hébergements : la ville de l'hébergement du jour si elle diffère.
+    const c = day?.start?.city;
+    return c && trip.city && c.toLowerCase() !== trip.city.toLowerCase() ? c : (trip.city ?? '');
+  }
   return stop?.city ?? day?.start?.city ?? day?.end?.city ?? trip.name;
 }
 
@@ -140,9 +154,17 @@ export function useAppState() {
   visitedRef.current = visited;
 
   useEffect(() => void saveSettings(settings), [settings]);
-  useEffect(() => void saveTrips(trips), [trips]);
+  // Stockage plein : on prévient (une fois par session) au lieu d'échouer sans rien dire.
+  const warnedFull = useRef(false);
+  const checkSaved = useCallback((ok: boolean) => {
+    if (ok || warnedFull.current) return;
+    warnedFull.current = true;
+    toast(t('storage.full'), { tone: 'error' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => requestPersistentStorage(), []);
+  useEffect(() => checkSaved(saveTrips(trips)), [trips, checkSaved]);
   useEffect(() => void saveVisited(visited), [visited]);
-  useEffect(() => void saveCurrent(trip), [trip]);
+  useEffect(() => checkSaved(saveCurrent(trip)), [trip, checkSaved]);
   useEffect(() => saveDraft(draft), [draft]);
 
   const toast = useCallback((message: string, extra?: Partial<Toast>) => {
@@ -197,19 +219,18 @@ export function useAppState() {
   const ohInFlight = useRef(new Set<string>());
   const [ohRetry, setOhRetry] = useState(0);
   const pendingOf = (d?: Day) => d?.stops.filter((st) => !st.placeholder && !st.ohChecked) ?? [];
-  const ohTarget = (() => {
-    if (!trip) return -1;
+  // Toutes les étapes du voyage sans horaires, jour affiché en premier, en une seule requête (60 au plus).
+  const ohPendingAll = (() => {
+    if (!trip) return [] as Stop[];
     const cur = Math.min(dayIndex, trip.days.length - 1);
-    if (pendingOf(trip.days[cur]).length) return cur;
     const order = trip.days.map((_, i) => i).sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur));
-    return order.find((i) => pendingOf(trip.days[i]).length) ?? -1;
+    return order.flatMap((i) => pendingOf(trip.days[i])).slice(0, 60);
   })();
-  const ohSignature = ohTarget >= 0 ? `${ohTarget}:${pendingOf(trip?.days[ohTarget]).map((st) => st.id).join(',')}` : '';
+  const ohSignature = ohPendingAll.map((st) => st.id).join(',');
   useEffect(() => {
     const cur = tripRef.current;
-    const day = cur?.days[ohTarget];
-    if (!cur || !day || progress) return;
-    const todo = day.stops.filter((st) => !st.placeholder && !st.ohChecked && !ohInFlight.current.has(st.id));
+    if (!cur || progress) return;
+    const todo = ohPendingAll.filter((st) => !ohInFlight.current.has(st.id));
     if (!todo.length) return;
     todo.forEach((st) => ohInFlight.current.add(st.id));
     fetchOpeningHours(todo.map(({ id, name, lat, lng }) => ({ id, name, lat, lng })))
@@ -287,7 +308,7 @@ export function useAppState() {
     }
     const end = cur.end ?? res.suggestedEnd;
     stops = optimizeStops(stops, cur.start, end);
-    const newDay: Day = { ...cur, end, theme: res.theme, stops, generatedAt: Date.now() };
+    const newDay: Day = { ...cur, end, theme: res.theme, stops, generatedAt: Date.now(), resume: undefined };
     return routeDay(newDay, working.options, working.options.transport, working.mode === 'roadtrip');
   }, []);
 
@@ -360,7 +381,9 @@ export function useAppState() {
     let days: Day[];
     if (d.mode === 'base') {
       const home = d.lodging ?? (d.cityPlace ? { ...d.cityPlace, name: d.city } : undefined);
-      days = Array.from({ length: d.numDays }, (_, i) => ({ id: uid('day'), date: date(i), start: home, end: home, stops: [] }));
+      const stays = (d.stays ?? []).filter((s) => s.place).sort((a, b) => a.fromDay - b.fromDay);
+      const homeFor = (i: number) => [...stays].reverse().find((s) => s.fromDay <= i + 1)?.place ?? home;
+      days = Array.from({ length: d.numDays }, (_, i) => ({ id: uid('day'), date: date(i), start: homeFor(i), end: homeFor(i), stops: [] }));
     } else {
       days = d.roadDays.map((rd, i) => ({ id: uid('day'), date: date(i), start: rd.start, end: rd.end, stops: [] }));
     }
@@ -650,6 +673,19 @@ export function useAppState() {
     toast(t('toast.saved'));
   }, [toast, t]);
 
+  /** Voyage reçu par lien : ajouté aux voyages enregistrés et ouvert. */
+  const importSharedTrip = useCallback(
+    (tr: Trip) => {
+      setTrips((ts) => [tr, ...ts]);
+      setTripState(tr);
+      setDayIndex(0);
+      setSelectedStopId(null);
+      setTab('itinerary');
+      toast(t('share.imported', { name: tr.name }));
+    },
+    [toast, t],
+  );
+
   const openTrip = useCallback((tr: Trip) => {
     setTripState(tr);
     setDayIndex(0);
@@ -678,6 +714,83 @@ export function useAppState() {
       toast(start ? t('dates.updated') : t('dates.cleared'));
     },
     [setTrip, toast, t],
+  );
+
+  /* ---------- Gestion des jours ---------- */
+
+  /** Dates recalculées après ajout / suppression / déplacement de jours. */
+  const withDates = (tr: Trip, days: Day[]): Trip => ({
+    ...tr,
+    days: days.map((d, i) => {
+      const date = tr.startDate ? addDays(tr.startDate, i) : d.date;
+      return date === d.date ? d : { ...d, date, weather: undefined, holiday: undefined, contextAt: undefined };
+    }),
+  });
+
+  const addDay = useCallback(() => {
+    setTrip((tr) => {
+      const last = tr.days[tr.days.length - 1];
+      const start = tr.mode === 'base' ? last?.start : last?.end ?? last?.start;
+      const end = tr.mode === 'base' ? last?.end : undefined;
+      return withDates(tr, [...tr.days, { id: uid('day'), start, end, stops: [] }]);
+    });
+    setDayIndex(tripRef.current ? tripRef.current.days.length : 0);
+    toast(t('days.added'));
+  }, [setTrip, toast, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const removeDay = useCallback(
+    (index: number) => {
+      const cur = tripRef.current;
+      if (!cur || cur.days.length <= 1) return;
+      const removed = cur.days[index];
+      setTrip((tr) => withDates(tr, tr.days.filter((_, i) => i !== index)));
+      setDayIndex((i) => Math.max(0, Math.min(i, cur.days.length - 2)));
+      toast(t('days.removed', { n: index + 1 }), {
+        action: {
+          label: t('it.undo'),
+          run: () => setTrip((tr) => withDates(tr, [...tr.days.slice(0, index), removed, ...tr.days.slice(index)])),
+        },
+      });
+    },
+    [setTrip, toast, t], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const moveDay = useCallback(
+    (index: number, delta: number) => {
+      setTrip((tr) => {
+        const j = index + delta;
+        if (j < 0 || j >= tr.days.length) return tr;
+        const days = [...tr.days];
+        [days[index], days[j]] = [days[j], days[index]];
+        return withDates(tr, days);
+      });
+      setDayIndex(index + delta);
+    },
+    [setTrip], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  /** Point fixe : hébergement d'un jour (et des suivants si demandé). Les trajets sont recalculés. */
+  const setDayLodging = useCallback(
+    (index: number, place: Place, following: boolean) => {
+      setTrip((tr) => ({
+        ...tr,
+        days: tr.days.map((d, i) =>
+          i === index || (following && i > index) ? { ...d, start: place, end: place, geometry: undefined, contextAt: undefined } : d,
+        ),
+      }));
+    },
+    [setTrip],
+  );
+
+  /* ---------- Mode « Aujourd'hui » ---------- */
+
+  /** Position de l'utilisateur (mode Aujourd'hui), affichée sur la carte. */
+  const [userPos, setUserPos] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+
+  /** Retard : la suite de la journée reprend à `stopId`, à l'heure `time` (« HH:MM »). */
+  const resumeAt = useCallback(
+    (index: number, stopId: string, time: string) => updateDay(index, (d) => ({ ...d, resume: { stopId, time } })),
+    [updateDay],
   );
 
   const redoTrip = useCallback(
@@ -746,6 +859,14 @@ export function useAppState() {
     cancelGeneration,
     togglePin,
     redoTrip,
+    importSharedTrip,
+    userPos,
+    setUserPos,
+    resumeAt,
+    addDay,
+    removeDay,
+    moveDay,
+    setDayLodging,
     nearbyFor,
     setNearbyFor,
     loadNearby,

@@ -11,6 +11,10 @@ import { Toasts } from './components/Toasts';
 import { cx } from './components/ui';
 import { Logo } from './components/Logo';
 import { NearbySheet } from './components/NearbySheet';
+import { UpdateBanner } from './components/UpdateBanner';
+import { SharedTripPrompt } from './components/ShareSheet';
+import { PrintView } from './components/PrintView';
+import { WelcomeSheet } from './components/WelcomeSheet';
 
 // La carte (Leaflet) est chargée à part : le premier écran s'affiche plus vite.
 const MapView = lazy(() => import('./components/MapView'));
@@ -71,37 +75,43 @@ export default function App() {
 
   return (
     <I18nContext.Provider value={i18n}>
-      {wide ? (
-        <div className="flex h-full">
-          <aside className="flex h-full w-[min(440px,45vw)] shrink-0 flex-col border-r border-separator/60 bg-bg">
-            <div className="pt-safe px-4 pt-3 pb-1">
-              <Logo variant="horizontal" className="mt-4 mb-4 h-[40px]" />
-              <SideNav tab={effectiveTab} onChange={setTab} />
-            </div>
-            <main className="flex-1 overflow-y-auto">{panel}</main>
-          </aside>
-          <div className="relative flex-1">
-            <Suspense fallback={<div className="h-full w-full bg-surface-2" />}>
-              <MapView app={app} showPills={false} />
-            </Suspense>
-          </div>
-        </div>
-      ) : (
-        <div className="h-full">
-          <main className={cx('pt-safe h-full overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+64px)]', tab === 'map' && 'hidden')}>{panel}</main>
-          <div className={cx('fixed inset-0 bottom-[calc(env(safe-area-inset-bottom)+50px)]', tab !== 'map' && 'invisible')} aria-hidden={tab !== 'map'}>
-            {mapWanted && (
-              <Suspense fallback={null}>
-                <MapView app={app} />
+      <div className="contents print:hidden">
+        {wide ? (
+          <div className="flex h-full">
+            <aside className="flex h-full w-[min(440px,45vw)] shrink-0 flex-col border-r border-separator/60 bg-bg">
+              <div className="pt-safe px-4 pt-3 pb-1">
+                <Logo variant="horizontal" className="mt-4 mb-4 h-[40px]" />
+                <SideNav tab={effectiveTab} onChange={setTab} />
+              </div>
+              <main className="flex-1 overflow-y-auto">{panel}</main>
+            </aside>
+            <div className="relative flex-1">
+              <Suspense fallback={<div className="h-full w-full bg-surface-2" />}>
+                <MapView app={app} showPills={false} />
               </Suspense>
-            )}
+            </div>
           </div>
-          <TabBar tab={tab} onChange={setTab} />
-        </div>
-      )}
-      <SettingsSheet app={app} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <VisitedSheet app={app} open={visitedOpen} onClose={() => setVisitedOpen(false)} />
-      <NearbySheet app={app} />
+        ) : (
+          <div className="h-full">
+            <main className={cx('pt-safe h-full overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+64px)]', tab === 'map' && 'hidden')}>{panel}</main>
+            <div className={cx('fixed inset-0 bottom-[calc(env(safe-area-inset-bottom)+50px)]', tab !== 'map' && 'invisible')} aria-hidden={tab !== 'map'}>
+              {mapWanted && (
+                <Suspense fallback={null}>
+                  <MapView app={app} />
+                </Suspense>
+              )}
+            </div>
+            <TabBar tab={tab} onChange={setTab} />
+          </div>
+        )}
+        <SettingsSheet app={app} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <VisitedSheet app={app} open={visitedOpen} onClose={() => setVisitedOpen(false)} />
+        <NearbySheet app={app} />
+        <UpdateBanner />
+        <SharedTripPrompt app={app} />
+        <WelcomeSheet app={app} />
+      </div>
+      <PrintView trip={app.trip} />
       <Toasts toasts={app.toasts} onDismiss={app.dismissToast} />
     </I18nContext.Provider>
   );

@@ -5,3 +5,7 @@ dev-dist
 .env.local
 *.local
 .DS_Store
+
+# Playwright
+test-results/
+playwright-report/

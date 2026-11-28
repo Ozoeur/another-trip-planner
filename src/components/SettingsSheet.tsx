@@ -52,7 +52,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
     }
   };
   const set = (p: Partial<typeof settings>) => setSettings((s) => ({ ...s, ...p }));
-  const selectCls = 'min-h-[36px] max-w-[60%] rounded-[8px] bg-surface-3/70 px-2 text-[15px] outline-none';
+  const selectCls = 'min-h-[36px] max-w-[60%] rounded-[8px] bg-surface-3/70 px-2 text-[0.9375rem] outline-none';
 
   return (
     <Sheet open={open} onClose={onClose} tall title={t('settings.title')} trailing={<Button variant="plain" className="font-bold" onClick={onClose}>{t('common.done')}</Button>}>
@@ -91,7 +91,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
         }
       >
         <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70">
-          <label htmlFor="api-key" className="block text-[13px] text-label-2">
+          <label htmlFor="api-key" className="block text-[0.8125rem] text-label-2">
             {t('settings.apiKey')}
           </label>
           <div className="flex items-center gap-2">
@@ -103,9 +103,9 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
               value={settings.apiKey}
               placeholder={t('settings.apiKey.placeholder')}
               onChange={(e) => set({ apiKey: e.target.value.trim() })}
-              className="min-h-[32px] w-full bg-transparent font-mono text-[15px] outline-none placeholder:font-sans placeholder:text-label-3"
+              className="min-h-[32px] w-full bg-transparent font-mono text-[0.9375rem] outline-none placeholder:font-sans placeholder:text-label-3"
             />
-            <button type="button" className="min-h-[36px] shrink-0 px-1 text-[15px] text-accent" onClick={() => setShowKey((s) => !s)}>
+            <button type="button" className="min-h-[36px] shrink-0 px-1 text-[0.9375rem] text-accent" onClick={() => setShowKey((s) => !s)}>
               {showKey ? t('settings.apiKey.hide') : t('settings.apiKey.show')}
             </button>
           </div>
@@ -135,7 +135,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             {testing && <Spinner size={16} />} {t('settings.test')}
           </Button>
           {testResult && (
-            <ul className="mt-2 space-y-1 text-[13px]" aria-live="polite">
+            <ul className="mt-2 space-y-1 text-[0.8125rem]" aria-live="polite">
               {testResult.map((r) => (
                 <li key={r.model} className={r.ok ? 'text-success' : 'text-danger'}>
                   <span className="font-mono">{r.model}</span> : {r.ok ? 'OK' : r.message}
@@ -146,7 +146,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
         </div>
       </Section>
 
-      <h3 className="mb-3 px-4 text-[13px] uppercase tracking-wide text-label-2">{t('settings.defaults')}</h3>
+      <h3 className="mb-3 px-4 text-[0.8125rem] uppercase tracking-wide text-label-2">{t('settings.defaults')}</h3>
       <OptionsForm value={settings.defaults} onChange={(defaults) => set({ defaults })} />
 
       <Section title={t('settings.data')} footer={t('trips.backup.hint')}>
@@ -154,7 +154,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
       </Section>
 
       <Section title={t('settings.about')}>
-        <p className="px-4 py-3 text-[13px] text-label-2">{t('settings.about.body')}</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-label-2">{t('settings.about.body')}</p>
       </Section>
     </Sheet>
   );
@@ -189,7 +189,7 @@ function ModelSelect({
         placeholder="gemini-…"
         onChange={(e) => onChange(e.target.value.trim())}
         onFocus={(e) => e.target.select()}
-        className={`${className} w-full max-w-none font-mono text-[15px]`}
+        className={`${className} w-full max-w-none font-mono text-[0.9375rem]`}
       />
       <datalist id={`${id}-models`}>
         {options.map((m) => (
@@ -209,7 +209,7 @@ export function DataButtons({ app }: { app: AppState }) {
       <Button variant="tinted" className="flex-1" onClick={app.exportData}>
         <IconDownload size={18} /> {t('trips.export')}
       </Button>
-      <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 text-[15px] font-semibold text-accent">
+      <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 text-[0.9375rem] font-semibold text-accent">
         <IconUpload size={18} /> {t('trips.import')}
         <input
           type="file"
@@ -244,12 +244,12 @@ function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: P
   return (
     <div className="relative px-4 py-3 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[17px] font-semibold">{meta.label}</span>
-        <a href={meta.keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-[13px] font-medium text-accent">
+        <span className="text-[1.0625rem] font-semibold">{meta.label}</span>
+        <a href={meta.keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-[0.8125rem] font-medium text-accent">
           {t('settings.apiKey.getShort')} <IconExternal size={12} />
         </a>
       </div>
-      <p className="text-[13px] text-label-2">{FREE_TIER[meta.id][lang]}</p>
+      <p className="text-[0.8125rem] text-label-2">{FREE_TIER[meta.id][lang]}</p>
       <label htmlFor={`${id}-key`} className="sr-only">
         {meta.label} – {t('settings.apiKey')}
       </label>
@@ -262,15 +262,15 @@ function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: P
           value={value.apiKey}
           placeholder={t('settings.apiKey.placeholder')}
           onChange={(e) => onChange({ ...value, apiKey: e.target.value.trim() })}
-          className="min-h-[38px] w-full bg-transparent font-mono text-[15px] outline-none placeholder:font-sans placeholder:text-label-3"
+          className="min-h-[38px] w-full bg-transparent font-mono text-[0.9375rem] outline-none placeholder:font-sans placeholder:text-label-3"
         />
-        <button type="button" className="min-h-[36px] shrink-0 text-[15px] text-accent" onClick={() => setShow((x) => !x)}>
+        <button type="button" className="min-h-[36px] shrink-0 text-[0.9375rem] text-accent" onClick={() => setShow((x) => !x)}>
           {show ? t('settings.apiKey.hide') : t('settings.apiKey.show')}
         </button>
       </div>
       {value.apiKey && (
         <div className="mt-2 flex items-center gap-2">
-          <label htmlFor={`${id}-model`} className="shrink-0 text-[15px] text-label-2">
+          <label htmlFor={`${id}-model`} className="shrink-0 text-[0.9375rem] text-label-2">
             {t('settings.model')}
           </label>
           <input
@@ -280,7 +280,7 @@ function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: P
             onFocus={loadModels}
             onChange={(e) => onChange({ ...value, model: e.target.value.trim() })}
             placeholder={meta.defaultModel}
-            className="min-h-[36px] w-full rounded-[8px] bg-surface-2 px-2.5 font-mono text-[14px] outline-none"
+            className="min-h-[36px] w-full rounded-[8px] bg-surface-2 px-2.5 font-mono text-[0.875rem] outline-none"
           />
           <datalist id={`${id}-models`}>
             {models.map((m) => (

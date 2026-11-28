@@ -1,6 +1,7 @@
 import { haversineKm } from '../lib/geo';
+import { createCache } from '../lib/idb';
 
-/** Horaires d'ouverture OpenStreetMap via Overpass (gratuit, sans clé). Une requête par journée. */
+/** Horaires d'ouverture OpenStreetMap via Overpass (gratuit, sans clé). Une seule requête pour toutes les étapes à vérifier. */
 const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const CACHE_KEY = 'atp.openingHours.v1';
 const TTL = 7 * 24 * 3600 * 1000;
@@ -22,22 +23,8 @@ interface OverpassElement {
 
 type Cache = Record<string, { v: string | null; t: number }>;
 const cacheKey = (s: Target) => `${s.name}|${s.lat.toFixed(4)}|${s.lng.toFixed(4)}`;
-function readCache(): Cache {
-  try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
-}
-function writeCache(c: Cache) {
-  try {
-    const now = Date.now();
-    const fresh = Object.fromEntries(Object.entries(c).filter(([, e]) => now - e.t < TTL).slice(-600));
-    localStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
-  } catch {
-    /* stockage indisponible */
-  }
-}
+/** Cache des horaires (IndexedDB), valable 7 jours. */
+const store = createCache<{ v: string | null; t: number }>('openingHours', { legacyKey: CACHE_KEY, max: 1500 });
 
 /** Normalise un nom pour comparer (minuscules, sans accents ni ponctuation). */
 export function normalizeName(s: string): string {
@@ -84,7 +71,7 @@ export function matchElement(target: Target, elements: OverpassElement[]): strin
 
 /** Renvoie, pour chaque étape, ses horaires OSM (null si inconnus). */
 export async function fetchOpeningHours(targets: Target[]): Promise<Record<string, string | null>> {
-  const cache = readCache();
+  const cache: Cache = await store.all();
   const result: Record<string, string | null> = {};
   const missing = targets.filter((t) => {
     const hit = cache[cacheKey(t)];
@@ -115,11 +102,12 @@ export async function fetchOpeningHours(targets: Target[]): Promise<Record<strin
   }
   if (!elements) throw new Error('Overpass indisponible');
   const now = Date.now();
+  const fresh: Cache = {};
   missing.forEach((t) => {
     const v = matchElement(t, elements!);
     result[t.id] = v;
-    cache[cacheKey(t)] = { v, t: now };
+    fresh[cacheKey(t)] = { v, t: now };
   });
-  writeCache(cache);
+  void store.setMany(fresh);
   return result;
 }

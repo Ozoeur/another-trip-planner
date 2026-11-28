@@ -3,7 +3,7 @@ import { INTERESTS, useI18n, type MessageKey } from '../i18n';
 import { Chip, Row, Section, Segmented, Stepper, Switch } from './ui';
 
 const timeInput =
-  'tabular rounded-[8px] bg-surface-3/70 px-2.5 py-1.5 text-[17px] outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  'tabular rounded-[8px] bg-surface-3/70 px-2.5 py-1.5 text-[1.0625rem] outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 export function OptionsForm({ value, onChange, mode }: { value: TripOptions; onChange: (o: TripOptions) => void; mode?: TripMode }) {
   const { t } = useI18n();
@@ -52,7 +52,7 @@ export function OptionsForm({ value, onChange, mode }: { value: TripOptions; onC
                   const next = selected ? value.priceLevels.filter((x) => x !== lvl) : [...value.priceLevels, lvl].sort();
                   set('priceLevels', next.length ? next : [lvl]);
                 }}
-                className={`tabular min-h-[44px] flex-1 rounded-[10px] text-[17px] font-semibold transition-colors ${
+                className={`tabular min-h-[44px] flex-1 rounded-[10px] text-[1.0625rem] font-semibold transition-colors ${
                   selected ? 'bg-meal text-on-meal' : 'bg-surface-3/70 text-label-2'
                 }`}
               >

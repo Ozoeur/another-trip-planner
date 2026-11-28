@@ -30,6 +30,12 @@ Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMa
 - **Météo** (Open-Meteo, gratuit, sans clé) : prévision jusqu'à 15 jours, sinon normales de saison (moyenne des 3 dernières années). L'IA privilégie l'intérieur quand il pleut, l'extérieur quand il fait beau.
 - **Jours fériés** (Nager.Date, gratuit) : signalés sur la journée, transmis à l'IA, et pris en compte dans la vérification des horaires (règles « PH » d'OpenStreetMap).
 - **Quota IA économisé** : en mode point fixe, jusqu'à 3 journées sont générées par appel (un voyage de 6 jours = 2 appels au lieu de 6).
+- **Mode « Sur place »** : prochaine étape, temps restant, distance (géolocalisation), « Y aller », « C'est fait », « Je suis en retard » (la suite de la journée est recalculée) et « Passer cette étape ».
+- **Transports en commun réels** (Transitous, gratuit) : lignes et durées des trajets, au lieu d'estimations.
+- **Partage sans serveur** : le voyage tient dans un lien (et un QR code) ; l'autre appareil l'ajoute à ses voyages. Export calendrier (.ics) et version imprimable / PDF.
+- **Gestion des jours** : ajouter, supprimer, réordonner ; plusieurs hébergements en mode point fixe (ex. Lisbonne puis Porto).
+- **Notes, réservations et budget** par étape, budget estimé par jour et pour le voyage.
+- **Ergonomie** : poignée pour réordonner au doigt, « Ajouter une étape après » (idées à proximité), bandeau « Nouvelle version disponible », guide de premier lancement avec un exemple à Lisbonne.
 - Photos des lieux via Wikipédia.
 - Voyages enregistrés sur l'appareil, avec export et import JSON.
 - Français et anglais ; mode clair, sombre ou automatique.
@@ -95,6 +101,9 @@ api/llm.ts              fonction Vercel : relais vers Groq et Cerebras
   services/weather.ts    météo Open-Meteo (prévision / normales)
   services/holidays.ts   jours fériés Nager.Date, pays via Nominatim
   services/dayContext.ts météo + férié de chaque journée
+  lib/idb.ts             caches IndexedDB (photos, horaires, pays, fériés)
+  lib/share.ts           lien de partage compressé, export .ics
+e2e/                     tests Playwright (npm run test:e2e)
   brand/tokens.css       charte graphique (tokens de couleur, typo, rayons) — ne pas modifier
 public/brand/            logos, icônes d'app et favicon de la charte (charte v1.1 : framboise et ciel)
   lib/opening.ts        ouvert / fermé à l'heure prévue (bibliothèque opening_hours)

@@ -33,6 +33,8 @@ export interface Leg {
   km: number;
   /** true si la durée est une estimation (pas de calcul OSRM). */
   estimated: boolean;
+  /** Transports en commun (Transitous) : lignes empruntées, ex. « Bus 728 · Tram 15E ». */
+  lines?: string;
 }
 
 export interface Stop {
@@ -64,6 +66,12 @@ export interface Stop {
   ohChecked?: boolean;
   /** Épinglée : conservée quand on régénère la journée. */
   pinned?: boolean;
+  /** Note libre du voyageur. */
+  note?: string;
+  /** Réservation : numéro, billet, lien… (le créneau réservé va dans fixedTime). */
+  booking?: string;
+  /** Coût estimé par personne en euros (entrée, repas) ; 0 si gratuit. */
+  cost?: number;
 }
 
 export interface DayWeather {
@@ -107,6 +115,8 @@ export interface Day {
   holiday?: Holiday | null;
   /** Date de la dernière recherche météo / jour férié. */
   contextAt?: number;
+  /** Mode « Aujourd'hui » : la suite de la journée reprend à cette étape, pas avant cette heure. */
+  resume?: { stopId: string; time: string };
 }
 
 export interface MealOption {

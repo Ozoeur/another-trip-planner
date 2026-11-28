@@ -1,28 +1,8 @@
 import type { Language } from '../types';
+import { createCache } from '../lib/idb';
 
-const KEY = 'atp.imageCache.v1';
-let memory: Record<string, string | null> | null = null;
-
-function load(): Record<string, string | null> {
-  if (memory) return memory;
-  try {
-    memory = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-  } catch {
-    memory = {};
-  }
-  return memory!;
-}
-
-function save() {
-  try {
-    const entries = Object.entries(load());
-    // Garde le cache raisonnable.
-    const trimmed = Object.fromEntries(entries.slice(-400));
-    localStorage.setItem(KEY, JSON.stringify(trimmed));
-  } catch {
-    /* stockage indisponible : on ignore */
-  }
-}
+/** Cache des photos (IndexedDB) : clé lieu -> URL, ou null si aucune photo. */
+const cache = createCache<string | null>('images', { legacyKey: 'atp.imageCache.v1', max: 600 });
 
 interface WikiQuery {
   query?: { pages?: Record<string, { title: string; index?: number; thumbnail?: { source: string } }> };
@@ -50,8 +30,8 @@ async function query(lang: string, search: string): Promise<string | null> {
 /** Photo Wikipedia d'un lieu (gratuit, sans clé). Cherche d'abord près des coordonnées. */
 export async function findPlaceImage(name: string, lat: number, lng: number, language: Language): Promise<string | null> {
   const key = `${name}|${lat.toFixed(3)}|${lng.toFixed(3)}`;
-  const store = load();
-  if (key in store) return store[key];
+  const hit = await cache.get(key);
+  if (hit !== undefined) return hit;
   let url: string | null = null;
   try {
     const langs = language === 'fr' ? ['fr', 'en'] : ['en', 'fr'];
@@ -62,7 +42,6 @@ export async function findPlaceImage(name: string, lat: number, lng: number, lan
   } catch {
     return null; // réseau : ne pas mettre en cache
   }
-  store[key] = url;
-  save();
+  void cache.set(key, url);
   return url;
 }

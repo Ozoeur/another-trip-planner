@@ -27,7 +27,7 @@ export function TabBar({ tab, onChange, hideMap }: { tab: Tab; onChange: (t: Tab
               className={cx('flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 pt-1.5', active ? 'text-brand' : 'text-label-3')}
             >
               <Icon size={24} strokeWidth={active ? 2.3 : 1.9} />
-              <span className="text-[10px] font-medium">{t(`tab.${id}`)}</span>
+              <span className="text-[0.625rem] font-medium">{t(`tab.${id}`)}</span>
             </button>
           );
         })}
@@ -52,7 +52,7 @@ export function SideNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => voi
               aria-selected={active}
               onClick={() => onChange(id)}
               className={cx(
-                'flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-[8px] text-[14px] font-semibold transition-all',
+                'flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-[8px] text-[0.875rem] font-semibold transition-all',
                 active ? 'bg-bg text-label ring-1 ring-separator' : 'text-label-2',
               )}
             >

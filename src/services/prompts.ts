@@ -27,12 +27,13 @@ const stopProperties = {
   time: { type: 'string', description: 'Suggested arrival time, 24h format HH:MM.' },
   meal: { type: 'string', enum: ['none', 'breakfast', 'lunch', 'dinner'] },
   priceLevel: { type: 'integer', description: 'For restaurants/cafés: 1 (€) to 4 (€€€€). 0 otherwise.' },
+  cost: { type: 'number', description: 'Estimated cost per person in euros: entry ticket, activity or average meal. 0 if free.' },
 } as const;
 
 const stopSchema = {
   type: 'object',
   properties: stopProperties,
-  required: ['name', 'description', 'lat', 'lng', 'city', 'category', 'durationMin', 'time', 'meal', 'priceLevel'],
+  required: ['name', 'description', 'lat', 'lng', 'city', 'category', 'durationMin', 'time', 'meal', 'priceLevel', 'cost'],
 };
 
 export const daySchema = {
@@ -126,7 +127,7 @@ function dayLines(trip: Trip, dayIndex: number): string[] {
   const lines: string[] = [];
   lines.push(`Day ${dayIndex + 1}${weekday ? ` (${weekday} ${day.date})` : ''}:`);
   if (loop) {
-    const area = trip.mode === 'base' ? trip.city : day.start?.city ?? day.start?.name;
+    const area = trip.mode === 'base' ? day.start?.city ?? trip.city : day.start?.city ?? day.start?.name;
     lines.push(
       `- LOOP in and around ${area ?? 'the area'}, starting and ending at ${day.start ? placeText(day.start) : 'the city centre'}.`,
     );
@@ -322,6 +323,7 @@ export function sanitizeStop(raw: unknown, makeId: () => string): Stop | null {
   const meal = ['breakfast', 'lunch', 'dinner'].includes(r.meal as string) ? (r.meal as MealKind) : undefined;
   const duration = Number(r.durationMin);
   const price = Number(r.priceLevel);
+  const cost = Number(r.cost);
   return {
     id: makeId(),
     name: r.name.trim(),
@@ -333,6 +335,7 @@ export function sanitizeStop(raw: unknown, makeId: () => string): Stop | null {
     durationMin: Number.isFinite(duration) && duration > 0 ? Math.min(Math.round(duration), 480) : meal ? 75 : 60,
     meal,
     priceLevel: price >= 1 && price <= 4 ? Math.round(price) : undefined,
+    cost: Number.isFinite(cost) && cost >= 0 && cost < 2000 ? Math.round(cost) : undefined,
     time: typeof r.time === 'string' ? r.time : undefined,
   };
 }

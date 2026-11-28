@@ -10,7 +10,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
           key={t.id}
           role={t.tone === 'error' ? 'alert' : 'status'}
           className={cx(
-            'fade-enter pointer-events-auto flex max-w-[520px] items-center gap-3 rounded-[14px] px-4 py-3 text-[15px] shadow-[var(--shadow-lg)]',
+            'fade-enter pointer-events-auto flex max-w-[520px] items-center gap-3 rounded-[14px] px-4 py-3 text-[0.9375rem] shadow-[var(--shadow-lg)]',
             t.tone === 'error' ? 'bg-danger text-[color:var(--bg)]' : 'bg-label text-[color:var(--bg)]',
           )}
         >

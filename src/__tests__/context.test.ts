@@ -162,3 +162,13 @@ describe('étape à proximité', () => {
     expect(p).toContain('Castelo de São Jorge');
   });
 });
+
+describe('transports en commun', () => {
+  it('date de recherche : vraie date si proche, sinon même jour de la semaine', async () => {
+    const { transitQueryDate } = await import('../services/routing');
+    expect(transitQueryDate('2026-12-07', '2026-11-28')).toBe('2026-12-07');
+    // Très loin : le lundi suivant le 28/11/2026 (samedi) est le 30/11.
+    expect(transitQueryDate('2027-06-07', '2026-11-28')).toBe('2026-11-30');
+    expect(transitQueryDate(undefined, '2026-11-28')).toBe('2026-11-29');
+  });
+});

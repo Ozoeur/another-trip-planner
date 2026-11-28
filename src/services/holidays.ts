@@ -2,33 +2,22 @@
  * Jours fériés gratuits (Nager.Date, sans clé) et pays d'un lieu (Nominatim, mis en cache).
  */
 import type { Holiday } from '../types';
+import { createCache } from '../lib/idb';
 
 const TIMEOUT = 10000;
 const COUNTRY_KEY = 'atp.country.v1';
 const HOLIDAY_KEY = 'atp.holidays.v1';
 
-function readCache<T>(key: string): Record<string, T> {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? '{}');
-  } catch {
-    return {};
-  }
-}
-function writeCache<T>(key: string, value: Record<string, T>) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* stockage plein ou indisponible */
-  }
-}
+const countries = createCache<string>('countries', { legacyKey: COUNTRY_KEY, max: 400 });
+const holidayYears = createCache<Record<string, Holiday>>('holidays', { legacyKey: HOLIDAY_KEY, max: 60 });
 
 const countryInFlight = new Map<string, Promise<string | undefined>>();
 
 /** Code pays ISO en minuscules (ex. "pt") du lieu. */
-export function countryCodeAt(lat: number, lng: number): Promise<string | undefined> {
+export async function countryCodeAt(lat: number, lng: number): Promise<string | undefined> {
   const key = `${lat.toFixed(1)},${lng.toFixed(1)}`;
-  const cached = readCache<string>(COUNTRY_KEY)[key];
-  if (cached) return Promise.resolve(cached);
+  const cached = await countries.get(key);
+  if (cached) return cached;
   if (!countryInFlight.has(key)) {
     countryInFlight.set(
       key,
@@ -36,7 +25,7 @@ export function countryCodeAt(lat: number, lng: number): Promise<string | undefi
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { address?: { country_code?: string } } | null) => {
           const cc = d?.address?.country_code?.toLowerCase();
-          if (cc) writeCache(COUNTRY_KEY, { ...readCache<string>(COUNTRY_KEY), [key]: cc });
+          if (cc) void countries.set(key, cc);
           return cc;
         })
         .catch(() => undefined)
@@ -57,10 +46,10 @@ interface NagerHoliday {
 const yearInFlight = new Map<string, Promise<Record<string, Holiday>>>();
 
 /** Jours fériés d'un pays pour une année, indexés par date. */
-export function holidaysFor(year: number, countryCode: string): Promise<Record<string, Holiday>> {
+export async function holidaysFor(year: number, countryCode: string): Promise<Record<string, Holiday>> {
   const key = `${countryCode.toUpperCase()}-${year}`;
-  const cached = readCache<Record<string, Holiday>>(HOLIDAY_KEY)[key];
-  if (cached) return Promise.resolve(cached);
+  const cached = await holidayYears.get(key);
+  if (cached) return cached;
   if (!yearInFlight.has(key)) {
     yearInFlight.set(
       key,
@@ -79,7 +68,7 @@ export function holidaysFor(year: number, countryCode: string): Promise<Record<s
             if (byDate[h.date] && byDate[h.date].regional === false) continue;
             byDate[h.date] = { name: h.name, localName: h.localName, regional: !h.global || optional };
           }
-          writeCache(HOLIDAY_KEY, { ...readCache<Record<string, Holiday>>(HOLIDAY_KEY), [key]: byDate });
+          void holidayYears.set(key, byDate);
           return byDate;
         })
         .finally(() => yearInFlight.delete(key)),
