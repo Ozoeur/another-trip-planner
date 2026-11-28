@@ -6,7 +6,8 @@ import { useI18n, type MessageKey } from '../i18n';
 import { samePlace } from '../lib/geo';
 import { appleMapsLink, googleMapsLinks } from '../lib/links';
 import { dayFinishMinutes, dayPoints, totalDriveMinutes, totalKm } from '../lib/route';
-import { formatDate, formatDuration, fromMinutes, toMinutes } from '../lib/time';
+import { addDays, formatDate, formatDuration, fromMinutes, toMinutes } from '../lib/time';
+import { DateRow } from './PlanView';
 import { findPlaceImage } from '../services/wiki';
 import { checkOpening, isOpeningProblem, type OpeningStatus } from '../lib/opening';
 import { weatherLook } from '../services/weather';
@@ -478,7 +479,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
   );
 }
 
-function DaySummary({ trip, day, opening }: { trip: Trip; day: Day; opening: Record<string, OpeningStatus | null> }) {
+function DaySummary({ trip, day, opening, onEditDates }: { trip: Trip; day: Day; opening: Record<string, OpeningStatus | null>; onEditDates: () => void }) {
   const { t, lang } = useI18n();
   const real = day.stops.filter((s) => !s.placeholder);
   const drive = totalDriveMinutes(day);
@@ -500,8 +501,11 @@ function DaySummary({ trip, day, opening }: { trip: Trip; day: Day; opening: Rec
     <div className="mb-5">
       {day.theme && <p className="text-[20px] leading-snug font-semibold">{day.theme}</p>}
       <p className="tabular mt-1 text-[15px] text-label-2">
+        <button type="button" onClick={onEditDates} className="inline-flex min-h-[32px] items-center gap-1 font-medium text-accent" aria-label={t('dates.edit')}>
+          <IconCalendar size={15} /> {day.date ? formatDate(day.date, lang) : t('dates.edit')}
+        </button>
+        {' · '}
         {[
-          day.date && formatDate(day.date, lang),
           t('it.summary', { stops: real.length, km: totalKm(day).toLocaleString(lang) }),
           finish !== null && t('it.finish', { time: fromMinutes(finish) }),
         ]
@@ -633,6 +637,47 @@ function GenerationPanel({ app, dayIdx }: { app: AppState; dayIdx: number }) {
   );
 }
 
+/** Modifier les dates : jours consécutifs à partir de la date de début. */
+function DatesSheet({ open, trip, onClose, onApply }: { open: boolean; trip: Trip; onClose: () => void; onApply: (start: string) => void }) {
+  const { t, lang } = useI18n();
+  const [start, setStart] = useState(trip.startDate ?? trip.days[0]?.date ?? '');
+  // Réinitialisé à l'ouverture seulement (le voyage change en arrière-plan : météo, horaires).
+  useEffect(() => {
+    if (open) setStart(trip.startDate ?? trip.days[0]?.date ?? '');
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const unchanged = start === (trip.startDate ?? trip.days[0]?.date ?? '');
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('dates.title')}
+      leading={<Button variant="plain" onClick={onClose}>{t('common.cancel')}</Button>}
+    >
+      <Section footer={t('dates.hint')}>
+        <DateRow value={start} onChange={setStart} />
+      </Section>
+      {start && (
+        <Section>
+          {trip.days.map((d, i) => (
+            <div key={d.id} className="relative flex min-h-[44px] items-center justify-between gap-3 px-4 text-[15px] after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
+              <span className="font-semibold">{t('plan.day', { n: i + 1 })}</span>
+              <span className="tabular text-label-2">{formatDate(addDays(start, i), lang)}</span>
+            </div>
+          ))}
+        </Section>
+      )}
+      <Button variant="filled" size="lg" className="w-full" disabled={unchanged || !start} onClick={() => onApply(start)}>
+        {t('dates.apply')}
+      </Button>
+      {(trip.startDate || trip.days[0]?.date) && (
+        <Button variant="plain" className="mt-2 w-full" onClick={() => onApply('')}>
+          {t('dates.remove')}
+        </Button>
+      )}
+    </Sheet>
+  );
+}
+
 /** Régénérer une journée : consigne libre, étapes épinglées conservées. */
 function RegenerateSheet({ open, pinned, onClose, onConfirm }: { open: boolean; pinned: number; onClose: () => void; onConfirm: (instructions: string) => void }) {
   const { t } = useI18n();
@@ -673,6 +718,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
   const [editing, setEditing] = useState<Stop | null>(null);
   const [adding, setAdding] = useState<{ replaceId?: string; meal?: boolean } | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [editingDates, setEditingDates] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const opening = useDayOpening(trip?.days[Math.min(dayIndex, trip.days.length - 1)] ?? EMPTY_DAY);
   const daySwipe = useRef<{ x: number; y: number } | null>(null);
@@ -750,6 +796,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
               { label: t('it.addStop'), icon: <IconPlus size={18} />, onSelect: () => setAdding({}) },
               { label: t('it.optimize'), icon: <IconRoute size={18} />, onSelect: () => app.optimizeDay(idx), disabled: day.stops.length < 3 },
               { label: t('it.regenerate'), icon: <IconRefresh size={18} />, onSelect: () => setConfirmRegen(true), disabled: !!generatingThis },
+              { label: t('dates.edit'), icon: <IconCalendar size={18} />, onSelect: () => setEditingDates(true), disabled: !!progress },
               { label: t('it.visited'), icon: <IconHistory size={18} />, onSelect: onOpenVisited },
             ]}
           />
@@ -764,7 +811,7 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
         <GenerationPanel app={app} dayIdx={idx} />
       ) : (
         <>
-          <DaySummary trip={trip} day={day} opening={opening} />
+          <DaySummary trip={trip} day={day} opening={opening} onEditDates={() => setEditingDates(true)} />
           {day.stops.length === 0 ? (
             <div className="rounded-[14px] bg-surface p-6 text-center">
               <p className="text-label-2">{t('it.dayEmpty')}</p>
@@ -821,6 +868,15 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
         onAdd={(stop, position) => {
           app.addStop(idx, stop, position, adding?.replaceId);
           setAdding(null);
+        }}
+      />
+      <DatesSheet
+        open={editingDates}
+        trip={trip}
+        onClose={() => setEditingDates(false)}
+        onApply={(start) => {
+          setEditingDates(false);
+          app.setTripDates(start);
         }}
       />
       <RegenerateSheet

@@ -627,6 +627,29 @@ export function useAppState() {
     setTab('itinerary');
   }, []);
 
+  /**
+   * Change les dates du voyage (jours consécutifs à partir de `start`, ou sans date).
+   * Météo et jours fériés sont recherchés à nouveau ; les horaires d'ouverture sont revérifiés
+   * pour les nouveaux jours de la semaine.
+   */
+  const setTripDates = useCallback(
+    (start: string) => {
+      setTrip((tr) => ({
+        ...tr,
+        startDate: start || undefined,
+        days: tr.days.map((d, i) => ({
+          ...d,
+          date: start ? addDays(start, i) : undefined,
+          weather: undefined,
+          holiday: undefined,
+          contextAt: undefined,
+        })),
+      }));
+      toast(start ? t('dates.updated') : t('dates.cleared'));
+    },
+    [setTrip, toast, t],
+  );
+
   const redoTrip = useCallback(
     (tr: Trip) => {
       setDraft(draftFromTrip(tr));
@@ -693,6 +716,7 @@ export function useAppState() {
     cancelGeneration,
     togglePin,
     redoTrip,
+    setTripDates,
     busyStopId,
     busyDay,
     toasts,

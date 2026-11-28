@@ -219,7 +219,7 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
   );
 }
 
-function DateRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function DateRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useI18n();
   // Raccourcis : demain, samedi prochain, dans un mois.
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
