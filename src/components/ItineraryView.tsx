@@ -87,7 +87,7 @@ export function DayPills({ trip, index, onChange }: { trip: Trip; index: number;
 
   if (trip.days.length < 2) return null;
   const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.7, behavior: 'smooth' });
-  const arrow = 'absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-accent shadow-[0_2px_8px_rgba(0,0,0,0.18)] [@media(pointer:fine)]:flex';
+  const arrow = 'absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-brand shadow-[0_2px_8px_rgba(0,0,0,0.18)] [@media(pointer:fine)]:flex';
 
   return (
     <div className="relative -mx-4">
@@ -325,7 +325,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
   };
 
   const isMeal = !!stop.meal;
-  const dotClass = isMeal ? 'bg-meal text-[color:var(--bg)]' : 'bg-accent text-on-accent';
+  const dotClass = isMeal ? 'bg-meal text-on-meal' : 'bg-brand text-on-brand';
 
   return (
     <div
@@ -404,17 +404,17 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
         >
           {busy && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface/60">
-              <Spinner size={24} className="text-accent" />
+              <Spinner size={24} className="text-brand" />
             </div>
           )}
           <div className="flex gap-3 p-3.5 pb-2">
             <div className="min-w-0 flex-1">
               <h3 className={cx('text-[17px] leading-snug font-semibold', isVisited && 'line-through decoration-label-3')}>
-                {stop.pinned && <IconPin size={15} className="mr-1 inline align-[-2px] text-accent" aria-label={t('it.pinned')} />}
+                {stop.pinned && <IconPin size={15} className="mr-1 inline align-[-2px] text-brand" aria-label={t('it.pinned')} />}
                 {stop.name}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-label-2">
-                <CategoryIcon category={stop.category} size={14} className={isMeal ? 'text-meal' : 'text-accent'} />
+                <CategoryIcon category={stop.category} size={14} className={isMeal ? 'text-meal' : 'text-brand'} />
                 <span>{isMeal ? t(`opt.${stop.meal}` as MessageKey) : t(`stop.cat.${stop.category}` as MessageKey)}</span>
                 <span aria-hidden>·</span>
                 <span className="tabular">{t('it.stay', { time: formatDuration(stop.durationMin, lang) })}</span>
@@ -593,7 +593,7 @@ function GenerationPanel({ app, dayIdx }: { app: AppState; dayIdx: number }) {
   return (
     <div className="py-4" role="status" aria-live="polite">
       <div className="flex items-center gap-3 rounded-[14px] bg-surface p-4">
-        <Spinner size={22} className="shrink-0 text-accent" />
+        <Spinner size={22} className="shrink-0 text-brand" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold">{phase}</p>
           <p className="tabular text-[13px] text-label-2">
@@ -615,7 +615,7 @@ function GenerationPanel({ app, dayIdx }: { app: AppState; dayIdx: number }) {
         <ol className="mt-3 space-y-2">
           {preview.stops.map((st, i) => (
             <li key={st.id} className="fade-enter flex items-start gap-3 rounded-[14px] bg-surface p-3.5">
-              <span className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[13px] font-bold', st.meal ? 'bg-meal text-[color:var(--bg)]' : 'bg-accent text-on-accent')}>
+              <span className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[13px] font-bold', st.meal ? 'bg-meal text-on-meal' : 'bg-brand text-on-brand')}>
                 {i + 1}
               </span>
               <div className="min-w-0">

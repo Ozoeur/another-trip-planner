@@ -24,7 +24,7 @@ export function TabBar({ tab, onChange, hideMap }: { tab: Tab; onChange: (t: Tab
               role="tab"
               aria-selected={active}
               onClick={() => onChange(id)}
-              className={cx('flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 pt-1.5', active ? 'text-accent' : 'text-label-3')}
+              className={cx('flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 pt-1.5', active ? 'text-brand' : 'text-label-3')}
             >
               <Icon size={24} strokeWidth={active ? 2.3 : 1.9} />
               <span className="text-[10px] font-medium">{t(`tab.${id}`)}</span>

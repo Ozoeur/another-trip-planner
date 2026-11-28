@@ -44,7 +44,7 @@ export function IconButton({
       title={label}
       {...rest}
       className={cx(
-        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-accent transition-colors hover:bg-surface-3/60 active:bg-surface-3 disabled:opacity-40',
+        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-brand transition-colors hover:bg-surface-3/60 active:bg-surface-3 disabled:opacity-40',
         className,
       )}
     >
@@ -394,50 +394,77 @@ export interface MenuItem {
 
 export function Menu({ trigger, items, label }: { trigger: ReactNode; items: MenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Le menu s'affiche au-dessus de tout (portail en position fixe) : il n'est plus coupé
+  // par une liste ou une carte au contenu masqué. Il s'ouvre vers le haut s'il manque de place.
+  const place = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const height = items.length * 45 + 8;
+    const right = Math.max(8, window.innerWidth - r.right);
+    const below = window.innerHeight - r.bottom;
+    setPos(below < height + 16 && r.top > below ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right });
+  };
   useEffect(() => {
     if (!open) return;
+    place();
     const close = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const shut = () => setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('touchstart', close);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shut, true);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('touchstart', close);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('scroll', shut, true);
     };
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={ref} className="relative">
       <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {trigger}
       </IconButton>
-      {open && (
-        <div role="menu" className="fade-enter absolute top-full right-0 z-50 mt-1 w-64 overflow-hidden rounded-[13px] bg-surface shadow-[0_10px_40px_rgba(0,0,0,0.22)]">
-          {items.map((item, i) => (
-            <button
-              key={i}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-              className={cx(
-                'flex min-h-[44px] w-full items-center justify-between gap-3 border-b border-separator/60 px-4 text-left text-[17px] last:border-b-0 hover:bg-surface-2 disabled:opacity-40',
-                item.destructive ? 'text-danger' : 'text-label',
-              )}
-            >
-              <span>{item.label}</span>
-              <span className={item.destructive ? 'text-danger' : 'text-label-2'}>{item.icon}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, right: pos.right }}
+            className="fade-enter z-[1300] w-64 max-w-[calc(100vw-16px)] overflow-hidden rounded-[14px] border border-separator bg-surface shadow-[var(--shadow-lg)]"
+          >
+            {items.map((item, i) => (
+              <button
+                key={i}
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+                className={cx(
+                  'flex min-h-[44px] w-full items-center justify-between gap-3 border-b border-separator/60 px-4 text-left text-[17px] last:border-b-0 hover:bg-surface-2 disabled:opacity-40',
+                  item.destructive ? 'text-danger' : 'text-label',
+                )}
+              >
+                <span>{item.label}</span>
+                <span className={item.destructive ? 'text-danger' : 'text-label-2'}>{item.icon}</span>
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

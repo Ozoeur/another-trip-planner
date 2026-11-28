@@ -53,7 +53,7 @@ export function OptionsForm({ value, onChange, mode }: { value: TripOptions; onC
                   set('priceLevels', next.length ? next : [lvl]);
                 }}
                 className={`tabular min-h-[44px] flex-1 rounded-[10px] text-[17px] font-semibold transition-colors ${
-                  selected ? 'bg-meal text-[color:var(--bg)]' : 'bg-surface-3/70 text-label-2'
+                  selected ? 'bg-meal text-on-meal' : 'bg-surface-3/70 text-label-2'
                 }`}
               >
                 {'€'.repeat(lvl)}

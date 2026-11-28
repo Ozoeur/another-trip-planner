@@ -11,7 +11,7 @@ import { IconButton } from './ui';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function stopIcon(stop: Stop, n: number, selected: boolean) {
-  const color = stop.meal ? 'var(--meal)' : 'var(--accent)';
+  const color = stop.meal ? 'var(--meal)' : 'var(--brand)';
   const size = selected ? 40 : 32;
   const inner = stop.placeholder
     ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${categoryPath('restaurant')}"/></svg>`
@@ -21,7 +21,7 @@ function stopIcon(stop: Stop, n: number, selected: boolean) {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:${stop.meal ? 'var(--bg)' : 'var(--on-accent)'};display:flex;align-items:center;justify-content:center;border:3px solid var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.3);${stop.placeholder ? 'opacity:.75;border-style:dashed;' : ''}">${inner}</div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:${stop.meal ? 'var(--on-meal)' : 'var(--on-brand)'};display:flex;align-items:center;justify-content:center;border:3px solid var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.3);${stop.placeholder ? 'opacity:.75;border-style:dashed;' : ''}">${inner}</div>`,
   });
 }
 

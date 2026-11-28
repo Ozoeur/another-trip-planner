@@ -31,8 +31,11 @@
   --on-primary: #ffffff;
   /* Vermillon graphique (≥ 24 px, pictos, carte). */
   --brand: var(--color-accent);
-  --meal: #8a4b00;
-  --meal-soft: #fbf0e1;
+  /* Repas : vermillon fort #B83A16 ; étapes et pictos : vermillon #E4572E (--brand). */
+  --meal: var(--atp-vermillon-strong);
+  --meal-soft: var(--color-accent-tint);
+  --on-meal: #ffffff;
+  --on-brand: #ffffff;
   --success: var(--color-success);
   --danger: var(--color-danger);
   --warning: var(--color-warning);
@@ -47,8 +50,9 @@
 }
 
 [data-theme='dark'] {
-  --meal: #f0a44b;
-  --meal-soft: #2b2113;
+  --meal: #f07a55;
+  --meal-soft: var(--color-accent-tint);
+  --on-meal: #111214;
   --success: #3fc48f;
   --danger: #ff6b5e;
   --warning: #f0b44b;
@@ -85,6 +89,8 @@
   --color-brand: var(--brand);
   --color-meal: var(--meal);
   --color-meal-soft: var(--meal-soft);
+  --color-on-meal: var(--on-meal);
+  --color-on-brand: var(--on-brand);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);

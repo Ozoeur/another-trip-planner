@@ -59,7 +59,7 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
 
       {!hasKey && (
         <div className="mb-5 flex items-start gap-3 rounded-[12px] bg-accent-soft p-4">
-          <IconSparkles className="mt-0.5 shrink-0 text-accent" />
+          <IconSparkles className="mt-0.5 shrink-0 text-brand" />
           <div className="flex-1">
             <p className="text-[15px]">{t('plan.noKey')}</p>
             <Button variant="tinted" className="mt-3 bg-bg" onClick={onOpenSettings}>
