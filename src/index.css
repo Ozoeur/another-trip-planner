@@ -27,7 +27,7 @@
   --accent-soft: var(--color-accent-tint);
   --on-accent: var(--color-on-primary);
   /* Vermillon de l'app : #B83A16 partout à la place de #E4572E (choix du propriétaire).
-     Les logos et icônes de la charte gardent leur flèche #E4572E (fichiers de référence non modifiés). */
+     Les logos, le favicon et les icônes de public/brand ont aussi été recolorés en #B83A16. */
   --vermillon: #b83a16;
   /* Boutons principaux, texte blanc.
      Contraste 3,7:1 : sous le seuil WCAG AA (4,5:1) pour du texte de 15-17 px. */
