@@ -412,10 +412,17 @@ export async function getPlaceDetails(settings: Settings, placeName: string, cit
  * Étapes à proximité, à insérer après `stop` : triées par détour, celles qui s'éloignent trop sont écartées
  * (on garde au moins la plus proche).
  */
-export async function suggestNearby(settings: Settings, trip: Trip, day: Day, stop: Stop, exclude: string[]): Promise<(Stop & { detourKm: number })[]> {
+export async function suggestNearby(
+  settings: Settings,
+  trip: Trip,
+  day: Day,
+  stop: Stop,
+  exclude: string[],
+  freeMin?: number,
+): Promise<(Stop & { detourKm: number })[]> {
   const idx = day.stops.findIndex((s) => s.id === stop.id);
   const next = day.stops.slice(idx + 1).find((s) => !s.placeholder) ?? day.end;
-  const raw = await generateJson(settings, buildNearbyPrompt(trip, day, stop, settings.language, exclude), nearbySchema, (text) => {
+  const raw = await generateJson(settings, buildNearbyPrompt(trip, day, stop, settings.language, exclude, freeMin), nearbySchema, (text) => {
     const data = JSON.parse(text) as { suggestions?: unknown[] };
     const list = (data.suggestions ?? []).map((r) => sanitizeStop(r, () => uid('stop'))).filter((x): x is Stop => !!x);
     if (!list.length) throw new AiError('BAD_RESPONSE', 'aucune suggestion exploitable');

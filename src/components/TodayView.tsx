@@ -6,7 +6,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { haversineKm } from '../lib/geo';
 import { formatDuration, fromMinutes, toMinutes } from '../lib/time';
 import { Button, Sheet } from './ui';
-import { CategoryIcon, IconCheckCircle, IconClock, IconExternal, IconLocate } from './icons';
+import { CategoryIcon, IconCheckCircle, IconClock, IconExternal, IconLocate, IconPlus, IconSparkles } from './icons';
 
 const nowMinutes = () => {
   const d = new Date();
@@ -69,6 +69,21 @@ export function TodayView({ app, open, onClose }: { app: AppState; open: boolean
   const end = toMinutes(trip.options.dayEnd);
   const finish = day.endTime ? toMinutes(day.endTime) : null;
 
+  // En avance : temps libre avant la prochaine étape (trajet compris).
+  const free = diff !== null ? diff - (walkMin !== null ? Math.min(walkMin, 90) : 10) : null;
+  const ahead = free !== null && free >= 20;
+  const addNearby = () => {
+    if (!next) return;
+    app.setNearbyFor({
+      dayIndex: idx,
+      stopId: next.id,
+      mode: 'before',
+      here: pos ? { lat: pos.lat, lng: pos.lng } : undefined,
+      freeMin: ahead ? free! : undefined,
+      time: isToday ? fromMinutes(now) : undefined,
+    });
+  };
+
   const late = () => {
     if (!next) return;
     // Reprise : maintenant + trajet estimé depuis la position (sinon 10 minutes).
@@ -86,6 +101,19 @@ export function TodayView({ app, open, onClose }: { app: AppState; open: boolean
         </div>
       ) : (
         <>
+          {ahead && (
+            <button
+              type="button"
+              onClick={addNearby}
+              className="mb-4 flex min-h-[56px] w-full items-center gap-3 rounded-[14px] bg-accent-soft px-4 text-left"
+            >
+              <IconSparkles size={22} className="shrink-0 text-brand" />
+              <span className="flex-1 text-[0.9375rem]">
+                <span className="block font-semibold">{t('today.ahead', { time: formatDuration(free!, lang) })}</span>
+                <span className="text-label-2">{t('today.ahead.body')}</span>
+              </span>
+            </button>
+          )}
           <p className="mb-2 px-1 text-[0.75rem] font-semibold tracking-[0.06em] text-label-2 uppercase">{t('today.next')}</p>
           <section className="rounded-[14px] bg-surface p-4" aria-live="polite">
             <div className="flex items-start gap-3">
@@ -119,6 +147,9 @@ export function TodayView({ app, open, onClose }: { app: AppState; open: boolean
                 <IconClock size={18} /> {t('today.late')}
               </Button>
             </div>
+            <Button variant="tinted" className="mt-2 w-full" onClick={addNearby}>
+              <IconPlus size={18} /> {t('today.addNearby')}
+            </Button>
             <Button variant="plain" className="mt-1 w-full !text-danger" onClick={() => app.removeStop(idx, next.id)}>
               {t('today.skip')}
             </Button>

@@ -161,6 +161,15 @@ describe('étape à proximité', () => {
     expect(p).toContain('Monday 2026-12-07');
     expect(p).toContain('Castelo de São Jorge');
   });
+  it('sur place : le temps libre est imposé', () => {
+    const t = trip();
+    const a = { id: 'a', name: 'the traveller’s current position', description: '', lat: 38.71, lng: -9.13, category: 'other' as const, durationMin: 0, time: '15:10' };
+    const b = { id: 'b', name: 'Miradouro de Santa Luzia', description: '', lat: 38.7118, lng: -9.1303, category: 'viewpoint' as const, durationMin: 30, time: '16:30' };
+    t.days[0] = { ...t.days[0], stops: [a, b] };
+    const p = buildNearbyPrompt(t, t.days[0], a, 'fr', [], 55);
+    expect(p).toContain('about 55 minutes of free time');
+    expect(p).toContain('15 to 45 minutes');
+  });
 });
 
 describe('transports en commun', () => {

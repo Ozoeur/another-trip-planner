@@ -449,7 +449,7 @@ export const nearbySchema = {
 export const maxDetourKm = (transport: 'walk' | 'transit' | 'car') => (transport === 'car' ? 15 : transport === 'transit' ? 2.5 : 1.2);
 
 /** Trois choses à voir ou à faire juste après une étape, sans trop s'écarter du trajet vers la suivante. */
-export function buildNearbyPrompt(trip: Trip, day: Day, stop: Stop, language: Language, exclude: string[]): string {
+export function buildNearbyPrompt(trip: Trip, day: Day, stop: Stop, language: Language, exclude: string[], freeMin?: number): string {
   const idx = day.stops.findIndex((s) => s.id === stop.id);
   const next = day.stops.slice(idx + 1).find((s) => !s.placeholder) ?? day.end;
   const transport = trip.mode === 'roadtrip' ? 'car' : trip.options.transport;
@@ -461,7 +461,10 @@ export function buildNearbyPrompt(trip: Trip, day: Day, stop: Stop, language: La
     `The traveller moves ${TRANSPORT_TEXT[transport]}. Planned arrival around ${stop.time ? `${stop.time} + ${stop.durationMin} min` : 'the afternoon'}.`,
     weekday ? `It must be open on ${weekday} ${day.date} at that time.` : `Prefer places open every day.`,
     trip.options.interests.length ? `Favour: ${interestText(trip.options.interests)}.` : '',
-    `Variety: for example a sight, a short activity or viewpoint, and a café or local spot. Visit durations 20 to 90 minutes. Set meal to "none" unless it is a restaurant.`,
+    freeMin
+      ? `The traveller has about ${freeMin} minutes of free time before the next planned stop: getting there plus the visit must fit in that time (visit durations 15 to ${Math.max(20, Math.min(90, freeMin - 10))} minutes).`
+      : '',
+    `Variety: for example a sight, a short activity or viewpoint, and a café or local spot. Visit durations 20 to 90 minutes unless said otherwise. Set meal to "none" unless it is a restaurant.`,
     exclude.length ? `STRICT: never suggest: ${exclude.slice(-MAX_EXCLUDE).join('; ')}.` : '',
     `Accurate real-world coordinates. Write descriptions in ${LANGUAGE_NAME[language]}.`,
   ]

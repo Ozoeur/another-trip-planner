@@ -24,7 +24,7 @@ export function NearbySheet({ app }: { app: AppState }) {
     let alive = true;
     setLoading(true);
     setItems(null);
-    app.loadNearby(target.dayIndex, target.stopId).then((res) => {
+    app.loadNearby(target).then((res) => {
       if (!alive) return;
       setLoading(false);
       if (res === null) app.setNearbyFor(null);
@@ -34,13 +34,20 @@ export function NearbySheet({ app }: { app: AppState }) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.dayIndex, target?.stopId, round]);
+  }, [target, round]);
 
   const close = () => app.setNearbyFor(null);
 
   return (
-    <Sheet open={!!target && !!stop} onClose={close} title={t('nearby.title')} leading={<Button variant="plain" onClick={close}>{t('common.cancel')}</Button>}>
-      {stop && <p className="mb-4 px-1 text-[0.9375rem] text-label-2">{t('nearby.hint', { name: stop.name })}</p>}
+    <Sheet open={!!target && !!stop} onClose={close} title={target?.mode === 'before' ? t('nearby.title.before') : t('nearby.title')} leading={<Button variant="plain" onClick={close}>{t('common.cancel')}</Button>}>
+      {stop && (
+        <p className="mb-4 px-1 text-[0.9375rem] text-label-2">
+          {target?.mode === 'before'
+            ? t(target.here ? 'nearby.hint.here' : 'nearby.hint.before', { name: stop.name })
+            : t('nearby.hint', { name: stop.name })}
+          {target?.freeMin ? ` ${t('nearby.hint.free', { min: target.freeMin })}` : ''}
+        </p>
+      )}
       {loading && (
         <div className="flex items-center justify-center gap-3 py-12 text-label-2" role="status">
           <Spinner size={22} className="text-brand" /> {t('nearby.loading')}
@@ -67,7 +74,7 @@ export function NearbySheet({ app }: { app: AppState }) {
                   if (!target) return;
                   const { detourKm: _detour, ...plain } = s;
                   void _detour;
-                  app.insertAfter(target.dayIndex, target.stopId, plain);
+                  app.insertNearby(target, plain);
                   close();
                 }}
               >

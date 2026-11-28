@@ -62,7 +62,7 @@ test('gérer les jours : ajouter un jour', async ({ page }) => {
 test('réordonner une étape à la poignée', async ({ page }) => {
   await openSample(page);
   const first = page.getByRole('button', { name: 'Déplacer « Castelo de São Jorge »' });
-  const target = page.getByRole('heading', { name: 'Sé de Lisboa' });
+  const target = page.getByRole('heading', { name: 'Miradouro de Santa Luzia' });
   await first.scrollIntoViewIfNeeded();
   const a = (await first.boundingBox())!;
   const b = (await target.boundingBox())!;
