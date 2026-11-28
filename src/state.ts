@@ -20,7 +20,9 @@ import { addDays } from './lib/time';
 import { insertMealPlaceholders, optimizeStops } from './lib/route';
 import { routeDay } from './services/routing';
 import { fetchOpeningHours } from './services/openingHours';
-import { AiError, generateAlternative, generateDay, getPlaceDetails, suggestMeal } from './services/gemini';
+import { AiError, generateAlternative, generateDay, generateDays, getPlaceDetails, suggestMeal } from './services/gemini';
+import { planBatches, type ParsedDay } from './services/prompts';
+import { enrichDays, needsContext } from './services/dayContext';
 import { makeT, type MessageKey } from './i18n';
 
 export type Tab = 'plan' | 'itinerary' | 'map' | 'trips';
@@ -60,14 +62,15 @@ export function cityKeyFor(trip: Trip, day?: Day, stop?: Stop): string {
 }
 
 /** Lieux à exclure pour générer un jour : visités + prévus les autres jours. */
-export function exclusionsFor(trip: Trip, visited: VisitedPlaces, dayIndex: number): string[] {
+export function exclusionsFor(trip: Trip, visited: VisitedPlaces, dayIndex: number | number[]): string[] {
+  const skip = new Set(Array.isArray(dayIndex) ? dayIndex : [dayIndex]);
   const cities = new Set<string>();
   if (trip.city) cities.add(trip.city);
   trip.days.forEach((d) => {
     [d.start?.city, d.end?.city, ...d.stops.map((s) => s.city)].forEach((c) => c && cities.add(c));
   });
   const fromVisited = [...cities].flatMap((c) => visited[c] ?? []);
-  const fromOtherDays = trip.days.flatMap((d, i) => (i === dayIndex ? [] : d.stops.filter((s) => !s.placeholder).map((s) => s.name)));
+  const fromOtherDays = trip.days.flatMap((d, i) => (skip.has(i) ? [] : d.stops.filter((s) => !s.placeholder).map((s) => s.name)));
   return [...new Set([...fromVisited, ...fromOtherDays])];
 }
 
@@ -178,6 +181,31 @@ export function useAppState() {
       .finally(() => todo.forEach((st) => ohInFlight.current.delete(st.id)));
   }, [ohSignature, dayIndex, trip?.id, progress, ohRetry]);
 
+  // Météo et jours fériés des journées affichées (voyage ouvert, prévision périmée).
+  const ctxInFlight = useRef<string | null>(null);
+  const ctxSignature = trip ? trip.days.map((d) => (needsContext(d) ? `${d.id}:${d.date}` : '')).join(',') : '';
+  useEffect(() => {
+    const cur = tripRef.current;
+    if (!cur || progress || !ctxSignature.replace(/,/g, '')) return;
+    const key = `${cur.id}|${ctxSignature}`;
+    if (ctxInFlight.current === key) return;
+    ctxInFlight.current = key;
+    enrichDays(cur.days, cur.days.map((_, i) => i))
+      .then((days) =>
+        setTripState((latest) => {
+          if (!latest || latest.id !== cur.id) return latest;
+          return {
+            ...latest,
+            days: latest.days.map((d) => {
+              const e = days.find((x) => x.id === d.id);
+              return e && e.date === d.date ? { ...d, countryCode: e.countryCode, holiday: e.holiday, weather: e.weather, contextAt: e.contextAt } : d;
+            }),
+          };
+        }),
+      )
+      .catch(() => undefined);
+  }, [ctxSignature, trip?.id, progress]);
+
   const updateDay = useCallback(
     (index: number, fn: (d: Day) => Day) => {
       setTrip((tr) => {
@@ -193,39 +221,56 @@ export function useAppState() {
 
   /* ---------- Génération ---------- */
 
-  const runDayGeneration = useCallback(
-    async (base: Trip, index: number): Promise<Trip> => {
+  /** Applique une journée générée : repas vides, ordre optimisé, trajets. */
+  const finishDay = useCallback(async (working: Trip, index: number, res: ParsedDay): Promise<Day> => {
+    const tr = makeT(settingsRef.current.language);
+    let stops = res.stops;
+    if (!working.options.aiFillsMeals) {
+      stops = insertMealPlaceholders(stops, working.options, () => uid('meal'), {
+        breakfast: tr('opt.breakfast'),
+        lunch: tr('opt.lunch'),
+        dinner: tr('opt.dinner'),
+      });
+    }
+    const cur = working.days[index];
+    const end = cur.end ?? res.suggestedEnd;
+    stops = optimizeStops(stops, cur.start, end);
+    const newDay: Day = { ...cur, end, theme: res.theme, stops, generatedAt: Date.now() };
+    return routeDay(newDay, working.options, working.options.transport, working.mode === 'roadtrip');
+  }, []);
+
+  /**
+   * Génère plusieurs journées en un seul appel IA quand c'est possible (économise le quota).
+   * Les journées absentes de la réponse sont regénérées une par une.
+   */
+  const runBatch = useCallback(
+    async (base: Trip, indices: number[]): Promise<Trip> => {
       const s = settingsRef.current;
       let working = base;
-      const day = working.days[index];
       // Roadtrip : le départ reprend l'arrivée de la veille.
-      if (working.mode === 'roadtrip' && !day.start && index > 0 && working.days[index - 1].end) {
-        working = { ...working, days: working.days.map((d, i) => (i === index ? { ...d, start: working.days[index - 1].end } : d)) };
+      if (working.mode === 'roadtrip') {
+        const days = [...working.days];
+        for (const i of indices) if (!days[i].start && i > 0 && days[i - 1].end) days[i] = { ...days[i], start: days[i - 1].end };
+        working = { ...working, days };
       }
-      const exclude = exclusionsFor(working, visitedRef.current, index);
-      const res = await generateDay(s, working, index, exclude, (label) => toast(t('toast.fallback', { name: label })));
-      const tr = makeT(s.language);
-      let stops = res.stops;
-      if (!working.options.aiFillsMeals) {
-        stops = insertMealPlaceholders(stops, working.options, () => uid('meal'), {
-          breakfast: tr('opt.breakfast'),
-          lunch: tr('opt.lunch'),
-          dinner: tr('opt.dinner'),
-        });
+      // Météo et jours fériés d'abord : l'IA en tient compte.
+      const enriched = await enrichDays(working.days, indices).catch(() => working.days);
+      working = { ...working, days: enriched };
+      const exclude = exclusionsFor(working, visitedRef.current, indices);
+      const onFallback = (label: string) => toast(t('toast.fallback', { name: label }));
+      const results = await generateDays(s, working, indices, exclude, onFallback);
+      for (const i of indices) {
+        if (!results.has(i)) results.set(i, await generateDay(s, working, i, exclude, onFallback));
       }
-      const cur = working.days[index];
-      const end = cur.end ?? res.suggestedEnd;
-      stops = optimizeStops(stops, cur.start, end);
-      let newDay: Day = { ...cur, end, theme: res.theme, stops, generatedAt: Date.now() };
-      newDay = await routeDay(newDay, working.options, working.options.transport, working.mode === 'roadtrip');
-      const days = working.days.map((d, i) => (i === index ? newDay : d));
-      // L'arrivée proposée devient le départ du lendemain s'il n'est pas défini.
-      if (working.mode === 'roadtrip' && days[index + 1] && !days[index + 1].start && newDay.end) {
-        days[index + 1] = { ...days[index + 1], start: newDay.end };
+      const days = [...working.days];
+      for (const i of indices) {
+        days[i] = await finishDay({ ...working, days }, i, results.get(i)!);
+        // L'arrivée proposée devient le départ du lendemain s'il n'est pas défini.
+        if (working.mode === 'roadtrip' && days[i + 1] && !days[i + 1].start && days[i].end) days[i + 1] = { ...days[i + 1], start: days[i].end };
       }
       return { ...working, days, updatedAt: Date.now() };
     },
-    [t, toast],
+    [t, toast, finishDay],
   );
 
   const createTrip = useCallback(async () => {
@@ -262,20 +307,22 @@ export function useAppState() {
     setDayIndex(0);
     setSelectedStopId(null);
     setProgress({ done: 0, total: days.length });
-    for (let i = 0; i < days.length; i++) {
+    let done = 0;
+    for (const batch of planBatches(working)) {
       try {
-        working = await runDayGeneration(working, i);
+        working = await runBatch(working, batch);
+        done += batch.length;
         setTripState(working);
-        setProgress({ done: i + 1, total: days.length });
-        if (i === 0) setTab('itinerary');
+        setProgress({ done, total: days.length });
+        if (batch[0] === 0) setTab('itinerary');
       } catch (err) {
-        toast(i === 0 ? errorMessage(err) : t('error.partial', { done: i, total: days.length, reason: errorMessage(err) }), { tone: 'error' });
-        if (i === 0) setTab('plan');
+        toast(done === 0 ? errorMessage(err) : t('error.partial', { done, total: days.length, reason: errorMessage(err) }), { tone: 'error' });
+        if (done === 0) setTab('plan');
         break;
       }
     }
     setProgress(null);
-  }, [draft, runDayGeneration, toast, errorMessage, t]);
+  }, [draft, runBatch, toast, errorMessage, t]);
 
   const regenerateDay = useCallback(
     async (index: number) => {
@@ -284,7 +331,7 @@ export function useAppState() {
       setBusyDay(index);
       try {
         const cleared = { ...cur, days: cur.days.map((d, i) => (i === index ? { ...d, stops: [], theme: undefined } : d)) };
-        const next = await runDayGeneration(cleared, index);
+        const next = await runBatch(cleared, [index]);
         setTripState(next);
       } catch (err) {
         toast(errorMessage(err), { tone: 'error' });
@@ -292,7 +339,7 @@ export function useAppState() {
         setBusyDay(null);
       }
     },
-    [runDayGeneration, toast, errorMessage],
+    [runBatch, toast, errorMessage],
   );
 
   /* ---------- Actions sur les étapes ---------- */

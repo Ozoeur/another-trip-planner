@@ -10,6 +10,8 @@ export interface OpeningStatus {
   opensAt?: string;
   /** Heure de fermeture pendant la visite ("HH:MM"). */
   closesAt?: string;
+  /** Jour férié et horaires sans règle « PH » : à vérifier. */
+  holidayUnsure?: boolean;
 }
 
 type OH = {
@@ -26,17 +28,21 @@ const load = () => (ctor ??= import('opening_hours').then((m) => m.default as un
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-function parse(Ctor: OHCtor, value: string, lat: number, lng: number): OH | null {
-  try {
-    return new Ctor(value, null, { mode: 0 });
-  } catch {
-    // Valeur avec jours fériés / lever du soleil : il faut une position (pays par défaut : France).
+function parse(Ctor: OHCtor, value: string, lat: number, lng: number, countryCode?: string): OH | null {
+  // Avec le pays, la bibliothèque connaît ses jours fériés (règles « PH »).
+  const place = (cc: string) => ({ lat, lon: lng, address: { country_code: cc, state: '' } });
+  const attempts: (() => OH)[] = [];
+  if (countryCode) attempts.push(() => new Ctor(value, place(countryCode.toLowerCase()), { mode: 0 }));
+  attempts.push(() => new Ctor(value, null, { mode: 0 }));
+  if (!countryCode) attempts.push(() => new Ctor(value, place('fr'), { mode: 0 }));
+  for (const make of attempts) {
     try {
-      return new Ctor(value, { lat, lon: lng, address: { country_code: 'fr', state: '' } }, { mode: 0 });
+      return make();
     } catch {
-      return null;
+      /* essai suivant */
     }
   }
+  return null;
 }
 
 /**
@@ -50,9 +56,10 @@ export async function checkOpening(
   durationMin: number,
   lat: number,
   lng: number,
+  context: { countryCode?: string; holiday?: boolean } = {},
 ): Promise<OpeningStatus | null> {
   const Ctor = await load();
-  const oh = parse(Ctor, value, lat, lng);
+  const oh = parse(Ctor, value, lat, lng, context.countryCode);
   if (!oh) return null;
   let hours = value;
   try {
@@ -76,6 +83,8 @@ export async function checkOpening(
     const change = oh.getNextChange(start, end);
     // Tolérance de 15 min : finir la visite un peu tôt n'est pas bloquant.
     if (change && end.getTime() - change.getTime() > 15 * 60000) return { kind: 'closes-early', hours, closesAt: hhmm(change) };
+    // Jour férié, mais les horaires OSM ne disent rien des fériés : à vérifier.
+    if (context.holiday && !/\bPH\b/.test(value)) return { kind: 'ok', hours, holidayUnsure: true };
     return { kind: 'ok', hours };
   } catch {
     return { kind: 'unknown', hours };

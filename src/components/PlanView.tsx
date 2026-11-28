@@ -9,7 +9,7 @@ import { OptionsForm } from './OptionsForm';
 import { Button, IconButton, Row, Section, Segmented, Spinner, Stepper, cx } from './ui';
 import { IconBed, IconChevronDown, IconFlag, IconGear, IconPlus, IconRoute, IconSparkles, IconTrash } from './icons';
 
-const toPlace = (r: SearchResult): Place => ({ name: r.name, lat: r.lat, lng: r.lng, city: r.city });
+const toPlace = (r: SearchResult): Place => ({ name: r.name, lat: r.lat, lng: r.lng, city: r.city, countryCode: r.countryCode });
 
 export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSettings: () => void }) {
   const { t } = useI18n();

@@ -9,6 +9,7 @@ import { dayFinishMinutes, dayPoints, totalDriveMinutes, totalKm } from '../lib/
 import { formatDate, formatDuration, fromMinutes, toMinutes } from '../lib/time';
 import { findPlaceImage } from '../services/wiki';
 import { checkOpening, isOpeningProblem, type OpeningStatus } from '../lib/opening';
+import { WEATHER_EMOJI, weatherLook } from '../services/weather';
 import {
   CategoryIcon,
   IconArrowDown,
@@ -120,7 +121,13 @@ export function DayPills({ trip, index, onChange }: { trip: Trip; index: number;
               )}
             >
               <span className="leading-tight">{t('plan.day', { n: i + 1 })}</span>
-              {d.date && <span className={cx('text-[11px] leading-tight font-normal', active ? 'opacity-80' : 'text-label-2')}>{formatDate(d.date, lang)}</span>}
+              {d.date && (
+                <span className={cx('text-[11px] leading-tight font-normal', active ? 'opacity-80' : 'text-label-2')}>
+                  {formatDate(d.date, lang)}
+                  {d.weather && <span aria-hidden> {WEATHER_EMOJI[weatherLook(d.weather.code)]}</span>}
+                  {d.holiday && !d.holiday.regional && <span aria-label={t('it.holidayShort')}> •</span>}
+                </span>
+              )}
             </button>
           );
         })}
@@ -151,7 +158,7 @@ function usePlaceImage(stop: Stop) {
 /** Statut d'ouverture de chaque étape du jour, recalculé quand les horaires changent. */
 function useDayOpening(day: Day): Record<string, OpeningStatus | null> {
   const [statuses, setStatuses] = useState<Record<string, OpeningStatus | null>>({});
-  const key = JSON.stringify([day.date, day.stops.map((s) => [s.id, s.openingHours, s.time, s.durationMin])]);
+  const key = JSON.stringify([day.date, day.countryCode, !!day.holiday, day.stops.map((s) => [s.id, s.openingHours, s.time, s.durationMin])]);
   useEffect(() => {
     let alive = true;
     const withHours = day.stops.filter((s) => s.openingHours);
@@ -159,7 +166,7 @@ function useDayOpening(day: Day): Record<string, OpeningStatus | null> {
       setStatuses({});
       return;
     }
-    Promise.all(withHours.map(async (s) => [s.id, await checkOpening(s.openingHours!, day.date, s.time, s.durationMin, s.lat, s.lng)] as const))
+    Promise.all(withHours.map(async (s) => [s.id, await checkOpening(s.openingHours!, day.date, s.time, s.durationMin, s.lat, s.lng, { countryCode: day.countryCode, holiday: !!day.holiday && !day.holiday.regional })] as const))
       .then((entries) => alive && setStatuses(Object.fromEntries(entries)))
       .catch(() => alive && setStatuses({}));
     return () => {
@@ -183,6 +190,9 @@ function OpeningBadge({ status, expanded }: { status?: OpeningStatus | null; exp
     tone = 'text-danger';
   } else if (status.kind === 'closes-early') {
     text = t('oh.closesEarly', { time: status.closesAt ?? '' });
+    tone = 'text-warning';
+  } else if (status.holidayUnsure) {
+    text = t('oh.holidayUnsure');
     tone = 'text-warning';
   }
   if (!text && !expanded) return null;
@@ -425,6 +435,7 @@ function DaySummary({ trip, day, opening }: { trip: Trip; day: Day; opening: Rec
           .filter(Boolean)
           .join(' · ')}
       </p>
+      <DayContextChips day={day} />
       {warnings.map((w) => (
         <p key={w} role="status" className="mt-3 flex items-start gap-2 rounded-[10px] bg-warning-soft px-3 py-2 text-[15px] text-warning">
           <IconWarning size={18} className="mt-0.5 shrink-0" /> {w}
@@ -447,6 +458,34 @@ function DaySummary({ trip, day, opening }: { trip: Trip; day: Day; opening: Rec
             )}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Météo et jour férié de la journée. */
+function DayContextChips({ day }: { day: Day }) {
+  const { t } = useI18n();
+  const w = day.weather;
+  if (!w && !day.holiday) return null;
+  const chip = 'inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-surface px-3 text-[13px]';
+  return (
+    <div className="mt-2.5 flex flex-wrap gap-2">
+      {w && (
+        <span className={chip} title={w.kind === 'forecast' ? t('weather.forecast') : t('weather.normal.hint')}>
+          <span aria-hidden>{WEATHER_EMOJI[weatherLook(w.code)]}</span>
+          <span className="font-semibold">{t(`weather.${weatherLook(w.code)}` as MessageKey)}</span>
+          <span className="tabular text-label-2">
+            {w.tMin}–{w.tMax} °C · {t('weather.rainProb', { n: w.rainProb })}
+          </span>
+          {w.kind === 'normal' && <span className="text-label-2">· {t('weather.normal')}</span>}
+        </span>
+      )}
+      {day.holiday && (
+        <span className={cx(chip, 'bg-warning-soft text-warning')}>
+          <span aria-hidden>🗓️</span>
+          <span className="font-semibold">{t(day.holiday.regional ? 'it.holiday.regional' : 'it.holiday', { name: day.holiday.localName })}</span>
+        </span>
       )}
     </div>
   );

@@ -1,6 +1,8 @@
 import type { Category, Day, Language, MealKind, Place, Stop, Trip, TripOptions } from '../types';
 import { isValidCoord, samePlace } from '../lib/geo';
 import { weekdayName } from '../lib/time';
+import { weatherPromptLine } from './weather';
+import { holidayPromptLine } from './holidays';
 
 export const CATEGORIES: Category[] = [
   'activity',
@@ -110,63 +112,142 @@ export interface DayPromptInput {
   exclude: string[];
 }
 
-export function buildDayPrompt({ trip, dayIndex, language, exclude }: DayPromptInput): string {
+/** Au-delà, la liste d'exclusions allonge trop le prompt : on garde les plus récents. */
+const MAX_EXCLUDE = 80;
+
+/** Description d'une journée : date, départ / arrivée, météo, jour férié. */
+function dayLines(trip: Trip, dayIndex: number): string[] {
   const day = trip.days[dayIndex];
   const o = trip.options;
   const weekday = weekdayName(day.date, 'en');
-  const otherThemes = trip.days
-    .filter((d, i) => i !== dayIndex && d.theme)
-    .map((d) => d.theme)
-    .join('; ');
-  const loop = !!day.start && !!day.end && samePlace(day.start, day.end);
+  const loop = trip.mode === 'base' || (!!day.start && !!day.end && samePlace(day.start, day.end));
   const lines: string[] = [];
-
-  lines.push(
-    `You are an expert local travel planner. Plan day ${dayIndex + 1} of ${trip.days.length} of a trip${
-      weekday ? ` (it is a ${weekday}, ${day.date}: take opening days into account)` : ''
-    }.`,
-  );
-
-  if (trip.mode === 'base' || loop) {
+  lines.push(`Day ${dayIndex + 1}${weekday ? ` (${weekday} ${day.date})` : ''}:`);
+  if (loop) {
     const area = trip.mode === 'base' ? trip.city : day.start?.city ?? day.start?.name;
     lines.push(
-      `The day is a LOOP in and around ${area ?? 'the area'}: it starts and ends at the lodging ${
-        day.start ? placeText(day.start) : 'in the city centre'
-      }.`,
-      `Organise the day neighbourhood by neighbourhood: pick one or two neighbouring districts, chain stops so that each one is close to the previous one, never zig-zag across the city, and make the route come back naturally towards the lodging at the end.`,
+      `- LOOP in and around ${area ?? 'the area'}, starting and ending at ${day.start ? placeText(day.start) : 'the city centre'}.`,
     );
-    if (otherThemes) lines.push(`Other days of this trip already cover: ${otherThemes}. Choose DIFFERENT neighbourhoods.`);
   } else {
     lines.push(
-      `This is a ROAD TRIP day by car. Start: ${day.start ? placeText(day.start) : 'not set'}.`,
+      `- ROAD TRIP day by car from ${day.start ? placeText(day.start) : 'an unset start'}.`,
       day.end
-        ? `End of the day (overnight stop): ${placeText(day.end)}.`
-        : `The overnight stop is NOT decided: propose one in "suggestedEnd" (${
+        ? `- Overnight stop: ${placeText(day.end)}.`
+        : `- The overnight stop is NOT decided: propose one in "suggestedEnd" (${
             o.lodgingPref === 'camping' ? 'a campsite' : o.lodgingPref === 'hotel' ? 'a hotel' : 'a hotel or campsite'
           }), in a town that keeps total driving under ${o.maxDriveHours} hours.`,
-      `Place the stops ALONG the route between start and end, in driving order, without big detours. Total driving time for the day must stay under ${o.maxDriveHours} hours.`,
     );
-    if (otherThemes) lines.push(`Other days of this road trip: ${otherThemes}.`);
   }
+  const holiday = holidayPromptLine(day.holiday);
+  if (holiday) lines.push(`- ${holiday}`);
+  const weather = weatherPromptLine(day.weather);
+  if (weather) lines.push(`- ${weather}`);
+  return lines;
+}
 
+/** Règles communes à toutes les journées d'une même demande. */
+function ruleLines(trip: Trip, indices: number[], language: Language, exclude: string[]): string[] {
+  const o = trip.options;
+  const days = indices.map((i) => trip.days[i]);
+  const anyLoop = days.some((d) => trip.mode === 'base' || (!!d.start && !!d.end && samePlace(d.start, d.end)));
+  const anyRoad = days.some((d) => !(trip.mode === 'base' || (!!d.start && !!d.end && samePlace(d.start, d.end))));
+  const dated = days.some((d) => d.date);
+  const weekdays = indices.length === 1 && days[0].date ? weekdayName(days[0].date, 'en') : 'its day';
+  const lines: string[] = ['Rules:'];
+  if (anyLoop)
+    lines.push(
+      `- LOOP days: organise the day neighbourhood by neighbourhood: one or two neighbouring districts, each stop close to the previous one, never zig-zag across the city, and come back naturally towards the lodging at the end.`,
+    );
+  if (anyRoad)
+    lines.push(
+      `- ROAD TRIP days: place the stops ALONG the route between start and end, in driving order, without big detours. Total driving time must stay under ${o.maxDriveHours} hours.`,
+    );
+  if (indices.length > 1) lines.push(`- Each day covers DIFFERENT neighbourhoods or places: never repeat a place across days.`);
+  const others = trip.days
+    .filter((d, i) => !indices.includes(i) && d.theme)
+    .map((d) => d.theme)
+    .join('; ');
+  if (others) lines.push(`- Other days of this trip already cover: ${others}. Choose DIFFERENT neighbourhoods.`);
   lines.push(
-    `The day runs from ${o.dayStart} to ${o.dayEnd}. Pace: ${o.pace}, so include ${PACE_COUNT[o.pace]} visits or activities (not counting meals). The traveller moves ${TRANSPORT_TEXT[trip.mode === 'roadtrip' ? 'car' : o.transport]}.`,
+    `- Each day runs from ${o.dayStart} to ${o.dayEnd}. Pace: ${o.pace}, so ${PACE_COUNT[o.pace]} visits or activities per day (not counting meals). The traveller moves ${TRANSPORT_TEXT[trip.mode === 'roadtrip' ? 'car' : o.transport]}.`,
   );
-  if (o.interests.length) lines.push(`Favour these interests: ${interestText(o.interests)}.`);
-  lines.push(mealInstructions(o));
+  if (o.interests.length) lines.push(`- Favour these interests: ${interestText(o.interests)}.`);
+  lines.push(`- ${mealInstructions(o)}`);
   lines.push(
-    weekday
-      ? `OPENING HOURS: every stop must be open on ${weekday} at its planned arrival time and for the whole visit (many museums close on Mondays or Tuesdays, markets run on specific days, churches close at lunchtime). Never schedule a visit after closing time; reorder or replace instead.`
-      : `OPENING HOURS: the date is unknown, so prefer places open every day, and schedule every visit within usual opening hours.`,
+    dated
+      ? `- OPENING HOURS: every stop must be open on ${weekdays} at its planned arrival time and for the whole visit (many museums close on Mondays or Tuesdays, markets run on specific days, churches close at lunchtime, public holidays close many places). Never schedule a visit after closing time; reorder or replace instead.`
+      : `- OPENING HOURS: the date is unknown, so prefer places open every day, and schedule every visit within usual opening hours.`,
   );
   lines.push(
-    `Do NOT include the start or end lodging in "stops". Every stop must have accurate real-world coordinates and a realistic visit duration. Times must be in chronological order.`,
+    `- Do NOT include the start or end lodging in "stops". Accurate real-world coordinates, realistic visit durations, times in chronological order.`,
   );
   if (exclude.length) {
-    lines.push(`STRICT: never include any of these places (already visited or already planned): ${exclude.join('; ')}.`);
+    lines.push(`- STRICT: never include any of these places (already visited or already planned): ${exclude.slice(-MAX_EXCLUDE).join('; ')}.`);
   }
-  lines.push(`Write "theme" and every "description" in ${LANGUAGE_NAME[language]}. Keep place names as they are known locally.`);
-  return lines.join('\n');
+  lines.push(`- Write "theme" and every "description" in ${LANGUAGE_NAME[language]}. Keep place names as they are known locally.`);
+  return lines;
+}
+
+export function buildDayPrompt({ trip, dayIndex, language, exclude }: DayPromptInput): string {
+  return [
+    `You are an expert local travel planner. Plan day ${dayIndex + 1} of ${trip.days.length} of a trip.`,
+    ...dayLines(trip, dayIndex),
+    ...ruleLines(trip, [dayIndex], language, exclude),
+  ].join('\n');
+}
+
+export const daysSchema = {
+  type: 'object',
+  properties: {
+    days: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { day: { type: 'integer', description: 'Day number as given in the request.' }, ...daySchema.properties },
+        required: ['day', 'theme', 'stops'],
+      },
+    },
+  },
+  required: ['days'],
+};
+
+/** Plusieurs journées en un seul appel (économise le quota gratuit). */
+export function buildDaysPrompt(trip: Trip, indices: number[], language: Language, exclude: string[]): string {
+  if (indices.length === 1) return buildDayPrompt({ trip, dayIndex: indices[0], language, exclude });
+  return [
+    `You are an expert local travel planner. Plan ${indices.length} days of a ${trip.days.length}-day trip: days ${indices
+      .map((i) => i + 1)
+      .join(', ')}. Return one entry per day in "days", with its "day" number.`,
+    ...indices.flatMap((i) => dayLines(trip, i)),
+    ...ruleLines(trip, indices, language, exclude),
+  ].join('\n');
+}
+
+/** Peut-on générer ce jour avec d'autres ? (son départ et son arrivée sont connus) */
+export function isBatchable(trip: Trip, index: number): boolean {
+  const d = trip.days[index];
+  return trip.mode === 'base' || (!!d.start && !!d.end);
+}
+
+/** Découpe les jours à générer en lots de `size` jours consécutifs générables ensemble. */
+export function planBatches(trip: Trip, size = 3): number[][] {
+  const batches: number[][] = [];
+  let cur: number[] = [];
+  trip.days.forEach((_, i) => {
+    if (!isBatchable(trip, i)) {
+      if (cur.length) batches.push(cur);
+      batches.push([i]);
+      cur = [];
+      return;
+    }
+    cur.push(i);
+    if (cur.length === size) {
+      batches.push(cur);
+      cur = [];
+    }
+  });
+  if (cur.length) batches.push(cur);
+  return batches;
 }
 
 export function buildAlternativePrompt(trip: Trip, day: Day, stop: Stop, language: Language, exclude: string[]): string {
@@ -254,4 +335,24 @@ export function parseDayResponse(text: string, makeId: () => string): ParsedDay 
       ? { name: se.name, lat: Number(se.lat), lng: Number(se.lng), city: typeof se.city === 'string' ? se.city : undefined }
       : undefined;
   return { theme: typeof data.theme === 'string' ? data.theme : '', stops, suggestedEnd };
+}
+
+/** Réponse multi-jours : indexée par numéro de jour (1 = premier jour du voyage). */
+export function parseDaysResponse(text: string, indices: number[], makeId: () => string): Map<number, ParsedDay> {
+  const data = JSON.parse(text) as Record<string, unknown>;
+  const list = Array.isArray(data.days) ? data.days : Array.isArray(data) ? data : [];
+  const out = new Map<number, ParsedDay>();
+  list.forEach((raw, pos) => {
+    if (!raw || typeof raw !== 'object') return;
+    const n = Number((raw as Record<string, unknown>).day);
+    const index = indices.includes(n - 1) ? n - 1 : indices[pos];
+    if (index === undefined || out.has(index)) return;
+    try {
+      out.set(index, parseDayResponse(JSON.stringify(raw), makeId));
+    } catch {
+      /* journée inutilisable : elle sera générée seule */
+    }
+  });
+  if (!out.size) throw new Error(`aucune journée exploitable (${list.length} reçue(s))`);
+  return out;
 }

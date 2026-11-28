@@ -46,6 +46,7 @@ export async function searchPlaces(
       lat: Number(d.lat),
       lng: Number(d.lon),
       city,
+      countryCode: a.country_code,
       // boundingbox Nominatim : [latMin, latMax, lngMin, lngMax] -> viewbox [lngMin, latMax, lngMax, latMin]
       bounds: bb && bb.length === 4 ? [bb[2], bb[1], bb[3], bb[0]] : undefined,
     };

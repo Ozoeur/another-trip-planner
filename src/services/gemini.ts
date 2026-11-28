@@ -5,6 +5,9 @@ import { uid } from '../lib/id';
 import {
   buildAlternativePrompt,
   buildDayPrompt,
+  buildDaysPrompt,
+  daysSchema,
+  parseDaysResponse,
   buildMealPrompt,
   buildPlaceDetailsPrompt,
   daySchema,
@@ -289,6 +292,19 @@ export async function generateDay(
 ): Promise<ParsedDay> {
   const prompt = buildDayPrompt({ trip, dayIndex, language: settings.language, exclude });
   return generateJson(settings, prompt, daySchema, (text) => parseDayResponse(text, () => uid('stop')), onFallback);
+}
+
+/** Plusieurs journées en un seul appel. Renvoie celles qui sont exploitables. */
+export async function generateDays(
+  settings: Settings,
+  trip: Trip,
+  indices: number[],
+  exclude: string[],
+  onFallback?: (label: string) => void,
+): Promise<Map<number, ParsedDay>> {
+  if (indices.length === 1) return new Map([[indices[0], await generateDay(settings, trip, indices[0], exclude, onFallback)]]);
+  const prompt = buildDaysPrompt(trip, indices, settings.language, exclude);
+  return generateJson(settings, prompt, daysSchema, (text) => parseDaysResponse(text, indices, () => uid('stop')), onFallback);
 }
 
 function parseSingle(text: string): Stop {

@@ -23,6 +23,8 @@ export interface Place {
   lng: number;
   /** Ville / localité, utile pour les lieux visités en roadtrip. */
   city?: string;
+  /** Code pays ISO (ex. "pt"), pour les jours fériés. */
+  countryCode?: string;
 }
 
 export interface Leg {
@@ -62,6 +64,25 @@ export interface Stop {
   ohChecked?: boolean;
 }
 
+export interface DayWeather {
+  /** Code météo WMO. */
+  code: number;
+  tMax: number;
+  tMin: number;
+  /** Probabilité de pluie (%). */
+  rainProb: number;
+  /** forecast : prévision ; normal : moyenne des 3 dernières années à la même date. */
+  kind: 'forecast' | 'normal';
+  fetchedAt: number;
+}
+
+export interface Holiday {
+  name: string;
+  localName: string;
+  /** Férié seulement dans certaines régions. */
+  regional: boolean;
+}
+
 export interface Day {
   id: string;
   /** "YYYY-MM-DD" si une date de début est définie. */
@@ -78,6 +99,12 @@ export interface Day {
   /** Heure d'arrivée calculée à l'hébergement. */
   endTime?: string;
   generatedAt?: number;
+  /** Code pays du jour (jours fériés, horaires). */
+  countryCode?: string;
+  weather?: DayWeather | null;
+  holiday?: Holiday | null;
+  /** Date de la dernière recherche météo / jour férié. */
+  contextAt?: number;
 }
 
 export interface MealOption {
@@ -142,5 +169,6 @@ export interface SearchResult {
   lat: number;
   lng: number;
   city?: string;
+  countryCode?: string;
   bounds?: [number, number, number, number];
 }
