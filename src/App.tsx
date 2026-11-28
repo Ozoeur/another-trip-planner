@@ -74,7 +74,7 @@ export default function App() {
         <div className="flex h-full">
           <aside className="flex h-full w-[min(440px,45vw)] shrink-0 flex-col border-r border-separator/60 bg-bg">
             <div className="pt-safe px-4 pt-3 pb-1">
-              <Logo variant="horizontal" className="mb-3 h-[44px]" />
+              <Logo variant="horizontal" className="mt-4 mb-4 h-[40px]" />
               <SideNav tab={effectiveTab} onChange={setTab} />
             </div>
             <main className="flex-1 overflow-y-auto">{panel}</main>

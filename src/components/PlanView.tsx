@@ -49,7 +49,7 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
     <div className="mx-auto w-full max-w-[640px] px-4 pt-2 pb-8">
       <div className="flex items-center justify-between pt-1 md:pt-3">
         {/* Mobile : monogramme ; grand écran : logo horizontal dans la barre latérale. */}
-        <Logo variant="monogram" className="h-[28px] md:hidden" />
+        <Logo variant="monogram" className="mt-2 h-[28px] md:hidden" />
         <span className="hidden md:block" />
         <IconButton label={t('common.settings')} onClick={onOpenSettings}>
           <IconGear />
