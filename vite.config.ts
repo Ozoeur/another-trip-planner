@@ -3,6 +3,28 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import type { Plugin } from 'vite';
+import { relay } from './api/_relay';
+
+/** En développement, reproduit la fonction Vercel /api/llm. */
+const devRelay = (): Plugin => ({
+  name: 'dev-llm-relay',
+  configureServer(server) {
+    server.middlewares.use('/api/llm', async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const request = new Request(`http://localhost${req.originalUrl ?? req.url}`, {
+        method: req.method,
+        headers: { authorization: String(req.headers.authorization ?? '') },
+        body: req.method === 'POST' ? Buffer.concat(chunks).toString() : undefined,
+      });
+      const response = await relay(request);
+      res.statusCode = response.status;
+      res.setHeader('Content-Type', response.headers.get('content-type') ?? 'application/json');
+      res.end(await response.text());
+    });
+  },
+});
 
 // BASE_PATH est défini par la GitHub Action pour GitHub Pages (/another-trip-planner/).
 const base = process.env.BASE_PATH ?? '/';
@@ -10,6 +32,7 @@ const base = process.env.BASE_PATH ?? '/';
 export default defineConfig({
   base,
   plugins: [
+    devRelay(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -33,6 +56,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/[abc]?\.?tile\.openstreetmap\.org\//,

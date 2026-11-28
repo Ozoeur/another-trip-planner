@@ -169,7 +169,7 @@ export function useAppState() {
         working = { ...working, days: working.days.map((d, i) => (i === index ? { ...d, start: working.days[index - 1].end } : d)) };
       }
       const exclude = exclusionsFor(working, visitedRef.current, index);
-      const res = await generateDay(s, working, index, exclude, () => toast(t('toast.fallback')));
+      const res = await generateDay(s, working, index, exclude, (label) => toast(t('toast.fallback', { name: label })));
       const tr = makeT(s.language);
       let stops = res.stops;
       if (!working.options.aiFillsMeals) {

@@ -1,5 +1,6 @@
 import type { GoogleGenAI } from '@google/genai';
-import type { Day, Language, MealKind, Settings, Stop, Trip } from '../types';
+import type { Day, ExtraProviderId, Language, MealKind, Settings, Stop, Trip } from '../types';
+import { HttpError, PROVIDERS, chatJson, listProviderModels, pickProviderModel, providerMeta } from './providers';
 import { uid } from '../lib/id';
 import {
   buildAlternativePrompt,
@@ -91,56 +92,140 @@ async function callModel(apiKey: string, model: string, prompt: string, schema: 
   return extractJson(text);
 }
 
+/* ---------- Chaîne de fournisseurs ---------- */
+
+export interface Attempt {
+  provider: 'gemini' | ExtraProviderId;
+  label: string;
+  model: string;
+}
+
+/** Ordre d'essai : Gemini (principal puis secours), puis chaque fournisseur qui a une clé. */
+export function buildChain(settings: Settings): Attempt[] {
+  const chain: Attempt[] = [];
+  if (resolveApiKey(settings)) {
+    [settings.model, settings.fallbackModel]
+      .map((m) => m.trim())
+      .filter((m, i, a) => m && a.indexOf(m) === i)
+      .forEach((model) => chain.push({ provider: 'gemini', label: 'Gemini', model }));
+  }
+  PROVIDERS.forEach((meta) => {
+    const p = settings.providers?.[meta.id];
+    if (p?.apiKey.trim()) chain.push({ provider: meta.id, label: meta.label, model: p.model.trim() || meta.defaultModel });
+  });
+  return chain;
+}
+
+/* Pause des fournisseurs dont le quota est atteint, pour ne pas gaspiller d'appels. */
+const COOLDOWN_KEY = 'atp.cooldown.v1';
+function cooldowns(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(COOLDOWN_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+const attemptKey = (a: Attempt) => `${a.provider}:${a.model}`;
+export function isCoolingDown(a: Attempt, now = Date.now()): boolean {
+  return (cooldowns()[attemptKey(a)] ?? 0) > now;
+}
+
+/** Durée de pause selon le message de quota : délai indiqué, sinon 1 h pour un quota journalier, 2 min sinon. */
+export function cooldownMs(message: string): number {
+  const retry = message.match(/retry(?:Delay)?[^0-9]{0,20}(\d+(?:\.\d+)?)\s*s/i) ?? message.match(/try again in\s*(?:(\d+)m)?\s*(\d+(?:\.\d+)?)s/i);
+  if (retry) {
+    const secs = retry.length > 2 && retry[2] ? Number(retry[1] ?? 0) * 60 + Number(retry[2]) : Number(retry[1]);
+    if (Number.isFinite(secs) && secs > 0) return Math.min(secs, 3600) * 1000 + 2000;
+  }
+  if (/per ?day|daily|PerDay|RPD|tokens per day/i.test(message)) return 60 * 60 * 1000;
+  return 2 * 60 * 1000;
+}
+function markCooldown(a: Attempt, message: string) {
+  try {
+    const all = cooldowns();
+    const now = Date.now();
+    Object.keys(all).forEach((k) => all[k] < now && delete all[k]);
+    all[attemptKey(a)] = now + cooldownMs(message);
+    localStorage.setItem(COOLDOWN_KEY, JSON.stringify(all));
+  } catch {
+    /* stockage indisponible */
+  }
+}
+
+function classifyProvider(err: unknown): AiError {
+  if (err instanceof AiError) return err;
+  if (err instanceof HttpError) {
+    const detail = errorDetail({ message: err.message });
+    if (err.status === 429 || /rate limit|quota|RESOURCE_EXHAUSTED/i.test(err.message)) return new AiError('QUOTA', detail);
+    if (err.status === 401 || err.status === 403) return new AiError('INVALID_KEY', detail);
+    return new AiError('BAD_RESPONSE', detail);
+  }
+  return classify(err);
+}
+
+const isModelMissing = (m: string) => /not found|is not supported|no longer available|does not exist|model_not_found|decommissioned|invalid model/i.test(m);
+
+async function runAttempt(settings: Settings, a: Attempt, prompt: string, schema: unknown): Promise<string> {
+  if (a.provider === 'gemini') {
+    const key = resolveApiKey(settings);
+    try {
+      return await callModel(key, a.model, prompt, schema, true);
+    } catch (err) {
+      const e = classify(err);
+      if (e.code !== 'BAD_RESPONSE' || isModelMissing(e.message)) throw err;
+      return callModel(key, a.model, prompt, schema, false); // schéma refusé : réessai en texte
+    }
+  }
+  const meta = providerMeta(a.provider);
+  const key = settings.providers[a.provider].apiKey.trim();
+  try {
+    return extractJson(await chatJson(meta, key, a.model, prompt, schema));
+  } catch (err) {
+    // Modèle retiré : on prend un modèle disponible chez ce fournisseur.
+    if (err instanceof HttpError && (err.status === 404 || isModelMissing(err.message))) {
+      const alt = pickProviderModel(meta, await listProviderModels(meta, key));
+      if (alt && alt !== a.model) return extractJson(await chatJson(meta, key, alt, prompt, schema));
+    }
+    throw err;
+  }
+}
+
 /**
- * Appel JSON avec plusieurs filets de sécurité :
- * 1. sortie structurée (schéma) ; 2. si le schéma est refusé ou la réponse illisible, même modèle sans schéma ;
- * 3. modèle de secours en cas de quota, de modèle indisponible ou d'échec.
- * `parse` valide la réponse : si elle lève une erreur, on passe à la tentative suivante.
+ * Appel JSON à travers la chaîne de fournisseurs. Passe au suivant en cas de quota, de clé refusée,
+ * de modèle introuvable ou de réponse illisible. `parse` valide la réponse.
  */
 async function generateJson<T>(
   settings: Settings,
   prompt: string,
   schema: unknown,
   parse: (text: string) => T,
-  onFallback?: () => void,
+  onFallback?: (label: string) => void,
 ): Promise<T> {
-  const apiKey = resolveApiKey(settings);
-  if (!apiKey) throw new AiError('NO_KEY');
-  const models = [settings.model, settings.fallbackModel].map((m) => m.trim()).filter((m, i, a) => m && a.indexOf(m) === i);
+  const chain = buildChain(settings);
+  if (!chain.length) throw new AiError('NO_KEY');
+  // Les fournisseurs en pause passent en dernier (au cas où tous le seraient).
+  const ordered = [...chain.filter((a) => !isCoolingDown(a)), ...chain.filter((a) => isCoolingDown(a))];
   const errors: AiError[] = [];
-  for (const [i, model] of models.entries()) {
-    for (const structured of [true, false]) {
-      try {
-        return parse(await callModel(apiKey, model, prompt, schema, structured));
-      } catch (err) {
-        const e = classify(err);
-        console.error(`[Gemini] ${model} (${structured ? 'schéma' : 'texte'})`, err);
-        errors.push(new AiError(e.code, `${model} : ${e.message}`));
-        if (e.code === 'INVALID_KEY' || e.code === 'NETWORK') throw errors[errors.length - 1];
-        // Quota ou modèle indisponible : inutile de réessayer ce modèle sans schéma.
-        if (e.code === 'QUOTA' || /not found|is not supported|no longer available/i.test(e.message)) break;
-      }
-    }
-    if (i < models.length - 1) onFallback?.();
-  }
-  // Modèles introuvables : on cherche un modèle disponible pour cette clé et on réessaie une fois.
-  if (errors.length && errors.every((e) => /not found|is not supported|no longer available/i.test(e.message))) {
+  for (const [i, a] of ordered.entries()) {
+    if (i > 0 && isCoolingDown(a) && errors.length) break; // inutile d'insister : déjà en pause
+    if (i > 0) onFallback?.(`${a.label} (${a.model})`);
     try {
-      const available = await listModels(apiKey);
-      const tried = new Set(models);
-      const alt = [pickFlashModel(available), pickFlashModel(available, true)].find((m) => m && !tried.has(m));
-      if (alt) {
-        onFallback?.();
-        return parse(await callModel(apiKey, alt, prompt, schema, true));
-      }
+      return parse(await runAttempt(settings, a, prompt, schema));
     } catch (err) {
-      errors.push(classify(err));
+      const e = a.provider === 'gemini' ? classify(err) : classifyProvider(err);
+      console.error(`[IA] ${a.label} ${a.model}`, err);
+      if (e.code === 'QUOTA') markCooldown(a, `${e.message} ${(err as Error)?.message ?? ''}`);
+      if (e.code === 'NETWORK' && a.provider === 'gemini' && ordered.length === 1) throw e;
+      errors.push(new AiError(e.code, `${a.label} ${a.model} : ${e.message}`));
     }
   }
-  // Toutes les tentatives ont échoué : on remonte l'erreur la plus parlante (quota en priorité).
-  const quota = errors.find((e) => e.code === 'QUOTA');
-  if (quota && errors.every((e) => e.code === 'QUOTA')) throw quota;
-  throw errors.find((e) => e.code !== 'QUOTA') ?? errors[errors.length - 1] ?? new AiError('BAD_RESPONSE');
+  if (errors.length && errors.every((e) => e.code === 'QUOTA')) {
+    throw new AiError('QUOTA', errors.map((e) => e.message).join('\n'));
+  }
+  if (!errors.length) {
+    throw new AiError('QUOTA', chain.map((a) => `${a.label} ${a.model}`).join(', '));
+  }
+  throw errors.find((e) => e.code !== 'QUOTA') ?? errors[errors.length - 1];
 }
 
 export interface ModelInfo {
@@ -175,24 +260,24 @@ export function pickFlashModel(models: ModelInfo[], lite = false): string | unde
   return candidates[0];
 }
 
-/** Teste la clé sur chaque modèle configuré (bouton « Tester » des Réglages). */
+/** Teste chaque fournisseur configuré (bouton « Tester » des Réglages). */
 export async function testModels(settings: Settings): Promise<{ model: string; ok: boolean; message: string }[]> {
-  const apiKey = resolveApiKey(settings);
-  if (!apiKey) throw new AiError('NO_KEY');
-  const models = [settings.model, settings.fallbackModel].map((m) => m.trim()).filter((m, i, a) => m && a.indexOf(m) === i);
+  const chain = buildChain(settings);
+  if (!chain.length) throw new AiError('NO_KEY');
   const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] };
-  const results = [];
-  for (const model of models) {
-    try {
-      const text = await callModel(apiKey, model, 'Reply with {"ok": true}.', schema, true);
-      JSON.parse(text);
-      results.push({ model, ok: true, message: 'OK' });
-    } catch (err) {
-      const e = classify(err);
-      results.push({ model, ok: false, message: `${e.code} — ${e.message}` });
-    }
-  }
-  return results;
+  return Promise.all(
+    chain.map(async (a) => {
+      const name = `${a.label} · ${a.model}`;
+      try {
+        JSON.parse(await runAttempt(settings, a, 'Reply with {"ok": true}.', schema));
+        return { model: name, ok: true, message: 'OK' };
+      } catch (err) {
+        const e = a.provider === 'gemini' ? classify(err) : classifyProvider(err);
+        if (e.code === 'QUOTA') markCooldown(a, e.message);
+        return { model: name, ok: false, message: `${e.code} — ${e.message}` };
+      }
+    }),
+  );
 }
 
 export async function generateDay(
@@ -200,7 +285,7 @@ export async function generateDay(
   trip: Trip,
   dayIndex: number,
   exclude: string[],
-  onFallback?: () => void,
+  onFallback?: (label: string) => void,
 ): Promise<ParsedDay> {
   const prompt = buildDayPrompt({ trip, dayIndex, language: settings.language, exclude });
   return generateJson(settings, prompt, daySchema, (text) => parseDayResponse(text, () => uid('stop')), onFallback);

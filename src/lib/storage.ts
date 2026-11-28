@@ -1,4 +1,4 @@
-import type { Settings, Trip, TripOptions, VisitedPlaces } from '../types';
+import type { ExtraProviderId, ProviderSettings, Settings, Trip, TripOptions, VisitedPlaces } from '../types';
 
 export const DEFAULT_OPTIONS: TripOptions = {
   meals: {
@@ -23,6 +23,12 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
   model: 'gemini-flash-latest',
   fallbackModel: 'gemini-flash-lite-latest',
+  providers: {
+    groq: { apiKey: '', model: 'openai/gpt-oss-120b' },
+    cerebras: { apiKey: '', model: 'gpt-oss-120b' },
+    mistral: { apiKey: '', model: 'mistral-small-latest' },
+    openrouter: { apiKey: '', model: 'openrouter/free' },
+  },
   defaults: DEFAULT_OPTIONS,
 };
 
@@ -68,7 +74,11 @@ export function mergeOptions(o: Partial<TripOptions> | undefined, base: TripOpti
 
 export const loadSettings = (): Settings => {
   const s = read<Partial<Settings>>(KEYS.settings, {});
-  return { ...DEFAULT_SETTINGS, ...s, defaults: mergeOptions(s.defaults) };
+  const providers = { ...DEFAULT_SETTINGS.providers };
+  (Object.keys(providers) as ExtraProviderId[]).forEach((id) => {
+    providers[id] = { ...providers[id], ...(s.providers?.[id] as Partial<ProviderSettings> | undefined) };
+  });
+  return { ...DEFAULT_SETTINGS, ...s, providers, defaults: mergeOptions(s.defaults) };
 };
 export const saveSettings = (s: Settings) => write(KEYS.settings, s);
 

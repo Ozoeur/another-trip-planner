@@ -3,7 +3,7 @@ import type { AppState } from '../state';
 import type { Place, SearchResult } from '../types';
 import { useI18n } from '../i18n';
 import { samePlace } from '../lib/geo';
-import { resolveApiKey } from '../services/gemini';
+import { buildChain } from '../services/gemini';
 import { PlaceField } from './PlaceField';
 import { OptionsForm } from './OptionsForm';
 import { Button, IconButton, Row, Section, Segmented, Spinner, Stepper, cx } from './ui';
@@ -16,7 +16,7 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
   const { draft, setDraft, progress, createTrip, trip, isSaved, settings } = app;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const hasKey = !!resolveApiKey(settings);
+  const hasKey = buildChain(settings).length > 0;
   const busy = !!progress;
 
   const patch = (p: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...p }));

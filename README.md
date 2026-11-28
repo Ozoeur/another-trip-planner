@@ -34,10 +34,26 @@ Planificateur de voyages mobile-first : Gemini propose les étapes, OpenStreetMa
 
 1. Créez une clé API Gemini gratuite sur [Google AI Studio](https://aistudio.google.com/apikey).
 2. Dans l'application, ouvrez **Réglages** et collez la clé. Elle reste dans votre navigateur et n'est envoyée qu'à Google.
-3. Appuyez sur **Tester la clé et les modèles** pour vérifier que la clé fonctionne et que les modèles sont disponibles sur votre compte.
+3. Appuyez sur **Tester tous les fournisseurs** pour vérifier que la clé fonctionne et que les modèles sont disponibles sur votre compte.
 4. **Planifier** → choisissez un mode, remplissez les champs, puis **Créer l'itinéraire**.
 
-L'offre gratuite de Gemini limite le nombre de requêtes par minute et par jour. L'application génère un jour par requête. Si le quota est atteint, elle bascule automatiquement sur le modèle de secours (`gemini-flash-lite-latest` par défaut), qui a des limites plus larges.
+L'offre gratuite de Gemini limite fortement le nombre de requêtes par jour. L'application génère un jour par requête.
+
+### Fournisseurs de secours (gratuits)
+
+Quand Gemini atteint son quota, l'application essaie automatiquement, dans l'ordre, les fournisseurs pour lesquels vous avez saisi une clé dans **Réglages → Fournisseurs de secours** :
+
+| Fournisseur | Offre gratuite | Modèle par défaut | Accès |
+| --- | --- | --- | --- |
+| [Groq](https://console.groq.com/keys) | sans carte bancaire, quotas journaliers généreux | `openai/gpt-oss-120b` | via le relais `/api/llm` |
+| [Cerebras](https://cloud.cerebras.ai/) | sans carte bancaire, environ 1 M de tokens par jour | `gpt-oss-120b` | via le relais `/api/llm` |
+| [Mistral](https://console.mistral.ai/api-keys) | offre « Experiment » (vérification par téléphone) | `mistral-small-latest` | direct |
+| [OpenRouter](https://openrouter.ai/settings/keys) | modèles `:free`, environ 50 requêtes par jour | `openrouter/free` | direct |
+
+- Un fournisseur qui atteint son quota est mis en pause (selon le délai qu'il indique, 1 h pour un quota journalier), pour ne pas gaspiller d'appels.
+- Si un modèle est retiré par un fournisseur, l'application en choisit un autre disponible chez lui.
+- Groq et Cerebras refusent les appels directs depuis un navigateur (CORS). Ils passent donc par une petite fonction Vercel (`api/llm.ts`) qui transmet la requête sans rien stocker et n'accepte que ces deux services.
+- **Tester tous les fournisseurs** dans Réglages vérifie chaque clé.
 
 ## Développement
 
@@ -65,7 +81,9 @@ src/
   lib/links.ts          liens Google Maps / Plans
   lib/storage.ts        localStorage, options par défaut, export/import
   services/prompts.ts   prompts et lecture des réponses Gemini
-  services/gemini.ts    appels Gemini (sortie JSON structurée, modèle de secours)
+  services/gemini.ts    chaîne de fournisseurs, appels Gemini (sortie JSON structurée), pauses sur quota
+  services/providers.ts Groq, Cerebras, Mistral, OpenRouter (API compatibles OpenAI)
+api/llm.ts              fonction Vercel : relais vers Groq et Cerebras
   services/routing.ts   trajets OSRM (FOSSGIS), estimation si indisponible
   services/nominatim.ts recherche de lieux OpenStreetMap
   services/wiki.ts      photos Wikipédia

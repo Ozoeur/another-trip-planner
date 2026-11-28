@@ -3,7 +3,10 @@ import type { AppState } from '../state';
 import { useI18n } from '../i18n';
 import { OptionsForm } from './OptionsForm';
 import { Button, Row, Section, Segmented, Sheet, Spinner } from './ui';
-import { listModels, resolveApiKey, testModels, type ModelInfo } from '../services/gemini';
+import { buildChain, listModels, resolveApiKey, testModels, type ModelInfo } from '../services/gemini';
+import { PROVIDERS, listProviderModels, type ProviderMeta } from '../services/providers';
+import type { ExtraProviderId, ProviderSettings } from '../types';
+import { useId } from 'react';
 import { IconDownload, IconExternal, IconUpload } from './icons';
 
 const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -19,7 +22,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
     setTesting(true);
     setTestResult(null);
     try {
-      listModels(resolveApiKey(settings)).then(setAvailable).catch(() => setAvailable(null));
+      if (resolveApiKey(settings)) listModels(resolveApiKey(settings)).then(setAvailable).catch(() => setAvailable(null));
       setTestResult(await testModels(settings));
     } catch {
       setTestResult([{ model: '—', ok: false, message: t('error.NO_KEY') }]);
@@ -85,8 +88,28 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             </button>
           </div>
         </div>
-        <div className="relative px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70">
-          <Button variant="tinted" className="w-full" disabled={testing || !settings.apiKey} onClick={runTest}>
+        <Row label={t('settings.model')}>
+          <ModelSelect value={settings.model} available={available} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
+        </Row>
+        <Row label={<span className="text-[15px]">{t('settings.fallbackModel')}</span>}>
+          <ModelSelect value={settings.fallbackModel} available={available} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
+        </Row>
+      </Section>
+
+      <Section title={t('settings.backup')} footer={t('settings.backup.hint')}>
+        {PROVIDERS.map((meta) => (
+          <ProviderBlock
+            key={meta.id}
+            meta={meta}
+            value={settings.providers[meta.id]}
+            onChange={(v) => set({ providers: { ...settings.providers, [meta.id]: v } as Record<ExtraProviderId, ProviderSettings> })}
+          />
+        ))}
+      </Section>
+
+      <Section footer={t('settings.test.hint')}>
+        <div className="px-4 py-3">
+          <Button variant="tinted" className="w-full" disabled={testing || buildChain(settings).length === 0} onClick={runTest}>
             {testing && <Spinner size={16} />} {t('settings.test')}
           </Button>
           {testResult && (
@@ -99,12 +122,6 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             </ul>
           )}
         </div>
-        <Row label={t('settings.model')}>
-          <ModelSelect value={settings.model} available={available} onChange={(model) => set({ model })} className={selectCls} label={t('settings.model')} />
-        </Row>
-        <Row label={<span className="text-[15px]">{t('settings.fallbackModel')}</span>}>
-          <ModelSelect value={settings.fallbackModel} available={available} onChange={(fallbackModel) => set({ fallbackModel })} className={selectCls} label={t('settings.fallbackModel')} />
-        </Row>
       </Section>
 
       <h3 className="mb-3 px-4 text-[13px] uppercase tracking-wide text-label-2">{t('settings.defaults')}</h3>
@@ -167,6 +184,73 @@ export function DataButtons({ app }: { app: AppState }) {
           }}
         />
       </label>
+    </div>
+  );
+}
+
+const FREE_TIER: Record<ExtraProviderId, { fr: string; en: string }> = {
+  groq: { fr: 'Gratuit, sans carte bancaire, quotas journaliers généreux.', en: 'Free, no credit card, generous daily limits.' },
+  cerebras: { fr: 'Gratuit, sans carte bancaire, environ 1 million de tokens par jour.', en: 'Free, no credit card, about 1 million tokens a day.' },
+  mistral: { fr: 'Offre « Experiment » gratuite (vérification par téléphone).', en: 'Free “Experiment” plan (phone verification).' },
+  openrouter: { fr: 'Modèles « :free » gratuits, environ 50 requêtes par jour.', en: '“:free” models, about 50 requests a day.' },
+};
+
+function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: ProviderSettings; onChange: (v: ProviderSettings) => void }) {
+  const { t, lang } = useI18n();
+  const [show, setShow] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const id = useId();
+  const loadModels = () => {
+    if (value.apiKey && !models.length) listProviderModels(meta, value.apiKey).then(setModels).catch(() => setModels([]));
+  };
+  return (
+    <div className="relative px-4 py-3 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[17px] font-semibold">{meta.label}</span>
+        <a href={meta.keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-[13px] font-medium text-accent">
+          {t('settings.apiKey.getShort')} <IconExternal size={12} />
+        </a>
+      </div>
+      <p className="text-[13px] text-label-2">{FREE_TIER[meta.id][lang]}</p>
+      <label htmlFor={`${id}-key`} className="sr-only">
+        {meta.label} – {t('settings.apiKey')}
+      </label>
+      <div className="mt-2 flex items-center gap-2 rounded-[8px] bg-surface-2 px-2.5">
+        <input
+          id={`${id}-key`}
+          type={show ? 'text' : 'password'}
+          autoComplete="off"
+          spellCheck={false}
+          value={value.apiKey}
+          placeholder={t('settings.apiKey.placeholder')}
+          onChange={(e) => onChange({ ...value, apiKey: e.target.value.trim() })}
+          className="min-h-[38px] w-full bg-transparent font-mono text-[15px] outline-none placeholder:font-sans placeholder:text-label-3"
+        />
+        <button type="button" className="min-h-[36px] shrink-0 text-[15px] text-accent" onClick={() => setShow((x) => !x)}>
+          {show ? t('settings.apiKey.hide') : t('settings.apiKey.show')}
+        </button>
+      </div>
+      {value.apiKey && (
+        <div className="mt-2 flex items-center gap-2">
+          <label htmlFor={`${id}-model`} className="shrink-0 text-[15px] text-label-2">
+            {t('settings.model')}
+          </label>
+          <input
+            id={`${id}-model`}
+            list={`${id}-models`}
+            value={value.model}
+            onFocus={loadModels}
+            onChange={(e) => onChange({ ...value, model: e.target.value.trim() })}
+            placeholder={meta.defaultModel}
+            className="min-h-[36px] w-full rounded-[8px] bg-surface-2 px-2.5 font-mono text-[14px] outline-none"
+          />
+          <datalist id={`${id}-models`}>
+            {models.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+        </div>
+      )}
     </div>
   );
 }

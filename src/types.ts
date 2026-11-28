@@ -110,12 +110,21 @@ export interface Trip {
   updatedAt: number;
 }
 
+export type ExtraProviderId = 'groq' | 'cerebras' | 'mistral' | 'openrouter';
+
+export interface ProviderSettings {
+  apiKey: string;
+  model: string;
+}
+
 export interface Settings {
   language: Language;
   theme: ThemePref;
   apiKey: string;
   model: string;
   fallbackModel: string;
+  /** Fournisseurs de secours, essayés dans l'ordre après Gemini (s'ils ont une clé). */
+  providers: Record<ExtraProviderId, ProviderSettings>;
   defaults: TripOptions;
 }
 
