@@ -1,3 +1,4 @@
+import { IconClose } from './icons';
 import type { Toast } from '../state';
 import { cx } from './ui';
 
@@ -9,8 +10,8 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
           key={t.id}
           role={t.tone === 'error' ? 'alert' : 'status'}
           className={cx(
-            'fade-enter pointer-events-auto flex max-w-[520px] items-center gap-3 rounded-[14px] px-4 py-3 text-[15px] shadow-[0_10px_30px_rgba(0,0,0,0.25)]',
-            t.tone === 'error' ? 'bg-danger text-white' : 'bg-label text-[color:var(--bg)]',
+            'fade-enter pointer-events-auto flex max-w-[520px] items-center gap-3 rounded-[14px] px-4 py-3 text-[15px] shadow-[var(--shadow-lg)]',
+            t.tone === 'error' ? 'bg-danger text-[color:var(--bg)]' : 'bg-label text-[color:var(--bg)]',
           )}
         >
           <span className="flex-1 whitespace-pre-line break-words">{t.message}</span>
@@ -28,7 +29,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
           )}
           {!t.action && (
             <button type="button" aria-label="Fermer" className="min-h-[36px] shrink-0 px-1 opacity-70" onClick={() => onDismiss(t.id)}>
-              ✕
+              <IconClose size={18} />
             </button>
           )}
         </div>

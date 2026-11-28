@@ -53,7 +53,7 @@ export function SideNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => voi
               onClick={() => onChange(id)}
               className={cx(
                 'flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-[8px] text-[14px] font-semibold transition-all',
-                active ? 'bg-surface text-label shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-label-2',
+                active ? 'bg-bg text-label ring-1 ring-separator' : 'text-label-2',
               )}
             >
               <Icon size={18} /> {t(`tab.${id}`)}

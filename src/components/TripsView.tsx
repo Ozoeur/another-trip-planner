@@ -15,7 +15,7 @@ export function TripsView({ app, onOpenVisited }: { app: AppState; onOpenVisited
   return (
     <div className="mx-auto w-full max-w-[640px] px-4 pb-10">
       <div className="flex items-center justify-between pt-5 pb-4">
-        <h1 className="font-display text-[34px] leading-tight font-bold tracking-tight">{t('trips.title')}</h1>
+        <h1 className="font-display text-[34px] leading-tight font-bold">{t('trips.title')}</h1>
         <IconButton label={t('it.visited')} onClick={onOpenVisited}>
           <IconHistory />
         </IconButton>

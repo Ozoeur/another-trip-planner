@@ -138,7 +138,7 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
             <ul className="mt-2 space-y-1 text-[13px]" aria-live="polite">
               {testResult.map((r) => (
                 <li key={r.model} className={r.ok ? 'text-success' : 'text-danger'}>
-                  <span className="font-mono">{r.model}</span> : {r.ok ? '✓ OK' : r.message}
+                  <span className="font-mono">{r.model}</span> : {r.ok ? 'OK' : r.message}
                 </li>
               ))}
             </ul>

@@ -1,76 +1,68 @@
 @import 'tailwindcss';
+@import './brand/tokens.css';
 @import 'leaflet/dist/leaflet.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
-  Jetons de design (inspirés des couleurs sémantiques iOS).
-  Contrastes texte mesurés (WCAG) :
-  - label-2 #6C6C70 sur #FFFFFF : 5,1:1 · #AEAEB2 sur #1C1C1E : 8,0:1
-  - accent #0A66D6 sur #FFFFFF : 5,6:1 · #4DA3FF sur #1C1C1E : 6,6:1
-  - meal #B9470B sur #FFFFFF : 5,3:1 · #FF9F0A sur #1C1C1E : 8,6:1
+  Charte Another Trip Planner : src/brand/tokens.css (source : brand/tokens.json, ne pas modifier).
+  Les noms historiques de l'app (--bg, --surface, --label…) pointent vers les rôles de la charte.
+  Contrastes texte (WCAG) :
+  - pierre #5E5E5A sur blanc 6,5:1, sur sable 5,9:1 · #A3A3A0 sur #1B1C1F ≈ 6,9:1
+  - vermillon fort #B83A16 sur blanc 5,75:1 · #F07A55 sur #111214 ≈ 6,9:1
+  - le vermillon #E4572E ne sert qu'aux éléments graphiques (carte, icône active) et textes ≥ 24 px
 */
 :root {
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --surface-2: #f2f2f7;
-  --surface-3: #e5e5ea;
-  --label: #1c1c1e;
-  --label-2: #6c6c70;
-  --label-3: #8e8e93;
-  --separator: #c6c6c8;
-  --accent: #0a66d6;
-  --accent-soft: #e4effd;
-  --on-accent: #ffffff;
-  --meal: #b9470b;
-  --meal-soft: #fdeee3;
-  --success: #1f8a3b;
-  --danger: #d70015;
-  --warning-soft: #fff4d6;
-  --warning: #8a5a00;
-  --route-walk: #1f8a3b;
-  --route-transit: #0a66d6;
-  --route-car: #6e3fd1;
-  --chrome: rgba(249, 249, 251, 0.82);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: color-mix(in srgb, var(--color-surface) 90%, var(--color-text));
+  --surface-3: color-mix(in srgb, var(--color-surface) 82%, var(--color-text));
+  --label: var(--color-text);
+  --label-2: var(--color-text-muted);
+  --label-3: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-bg));
+  --separator: var(--color-border);
+  /* Accent « texte » (liens, icônes, boutons secondaires) : vermillon fort. */
+  --accent: var(--color-accent-strong);
+  --accent-soft: var(--color-accent-tint);
+  --on-accent: var(--color-on-primary);
+  --primary: var(--color-primary);
+  --on-primary: var(--color-on-primary);
+  /* Vermillon graphique (≥ 24 px, pictos, carte). */
+  --brand: var(--color-accent);
+  --meal: #8a4b00;
+  --meal-soft: #fbf0e1;
+  --success: var(--color-success);
+  --danger: var(--color-danger);
+  --warning: var(--color-warning);
+  --warning-soft: #fbf0e1;
+  --info: var(--color-info);
+  --route-walk: var(--color-success);
+  --route-transit: var(--color-info);
+  --route-car: var(--color-accent-strong);
+  --chrome: color-mix(in srgb, var(--color-bg) 86%, transparent);
+  --shadow: var(--shadow-md);
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-2: #2c2c2e;
-  --surface-3: #3a3a3c;
-  --label: #ffffff;
-  --label-2: #aeaeb2;
-  --label-3: #8e8e93;
-  --separator: #38383a;
-  --accent: #4da3ff;
-  --accent-soft: #10284a;
-  --on-accent: #001a33;
-  --meal: #ff9f0a;
-  --meal-soft: #3a2608;
-  --success: #30d158;
-  --danger: #ff453a;
-  --warning-soft: #3a2f0a;
-  --warning: #ffd60a;
-  --route-walk: #30d158;
-  --route-transit: #4da3ff;
-  --route-car: #bf8bff;
-  --chrome: rgba(28, 28, 30, 0.82);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.4);
+  --meal: #f0a44b;
+  --meal-soft: #2b2113;
+  --success: #3fc48f;
+  --danger: #ff6b5e;
+  --warning: #f0b44b;
+  --warning-soft: #2b2113;
+  --info: #7b9cff;
+  --route-walk: #3fc48f;
+  --route-transit: #7b9cff;
+  --route-car: #f07a55;
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --label-2: #3a3a3c;
-    --separator: #8e8e93;
-    --accent: #004fb3;
-  }
-  [data-theme='dark'] {
-    --label-2: #d1d1d6;
-    --accent: #7cbcff;
+    --label-2: var(--color-text);
+    --separator: var(--color-text-muted);
   }
 }
 
@@ -86,14 +78,37 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-brand: var(--brand);
   --color-meal: var(--meal);
   --color-meal-soft: var(--meal-soft);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: -apple-system-headline, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --color-info: var(--info);
+  /* Rôles de la charte, préfixés atp- (bg-atp-surface, text-atp-muted…). */
+  --color-atp-bg: var(--color-bg);
+  --color-atp-surface: var(--color-surface);
+  --color-atp-border: var(--color-border);
+  --color-atp-fg: var(--color-text);
+  --color-atp-muted: var(--color-text-muted);
+  --color-atp-accent: var(--color-accent);
+  --color-atp-accent-strong: var(--color-accent-strong);
+  --color-atp-accent-tint: var(--color-accent-tint);
+  --color-atp-primary: var(--color-primary);
+  --color-atp-on-primary: var(--color-on-primary);
+  --color-atp-success: var(--color-success);
+  --color-atp-warning: var(--color-warning);
+  --color-atp-danger: var(--color-danger);
+  --color-atp-info: var(--color-info);
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
 }
 
 html,
@@ -106,9 +121,10 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--label);
-  font-family: var(--font-sans);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-optical-sizing: auto;
   font-size: 17px;
-  line-height: 1.35;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -140,7 +156,7 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -234,4 +250,9 @@ input[type='time']::-webkit-calendar-picker-indicator {
 [data-theme='dark'] input[type='time']::-webkit-calendar-picker-indicator,
 [data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator {
   filter: invert(1);
+}
+
+/* Titres d'écran : Inter grande taille (dessin Display via l'axe opsz). */
+.font-display {
+  letter-spacing: -0.03em;
 }

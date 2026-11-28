@@ -19,10 +19,10 @@ export function Button({ variant = 'tinted', size = 'md', className, ...rest }: 
       type="button"
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[opacity,background-color,transform] active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100',
+        'inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-[opacity,background-color,transform] active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100',
         size === 'lg' ? 'min-h-[50px] px-5 text-[17px]' : 'min-h-[44px] px-4 text-[15px]',
-        variant === 'filled' && 'bg-accent text-on-accent',
-        variant === 'tinted' && 'bg-accent-soft text-accent',
+        variant === 'filled' && 'bg-primary text-on-primary',
+        variant === 'tinted' && 'border border-separator bg-transparent text-label',
         variant === 'plain' && 'text-accent',
         variant === 'destructive' && 'bg-danger/10 text-danger',
         className,
@@ -79,7 +79,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cx(
               'min-h-[36px] flex-1 rounded-[8px] px-2 text-[14px] font-semibold transition-all',
-              active ? 'bg-surface text-label shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-label-2',
+              active ? 'bg-bg text-label ring-1 ring-separator' : 'text-label-2',
             )}
           >
             {o.label}
@@ -102,7 +102,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       onClick={() => onChange(!checked)}
       className={cx(
         'relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors',
-        checked ? 'bg-success' : 'bg-surface-3',
+        checked ? 'bg-primary' : 'bg-surface-3',
       )}
     >
       <span
@@ -172,7 +172,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       onClick={onClick}
       className={cx(
         'min-h-[36px] rounded-full px-3.5 text-[15px] font-medium transition-colors',
-        selected ? 'bg-accent text-on-accent' : 'bg-surface-3/70 text-label',
+        selected ? 'bg-accent-soft text-accent ring-1 ring-accent' : 'bg-surface-3/70 text-label',
       )}
     >
       {children}
@@ -185,8 +185,8 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
 export function Section({ title, footer, children }: { title?: string; footer?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-7">
-      {title && <h3 className="mb-1.5 px-4 text-[13px] font-normal uppercase tracking-wide text-label-2">{title}</h3>}
-      <div className="overflow-hidden rounded-[12px] bg-surface">{children}</div>
+      {title && <h3 className="mb-1.5 px-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-label-2">{title}</h3>}
+      <div className="overflow-hidden rounded-[14px] bg-surface">{children}</div>
       {footer && <div className="mt-1.5 px-4 text-[13px] text-label-2">{footer}</div>}
     </section>
   );
@@ -304,7 +304,7 @@ export function Sheet({
         tabIndex={-1}
         style={{ transform: drag ? `translateY(${drag}px)` : undefined }}
         className={cx(
-          'sheet-enter relative flex w-full flex-col rounded-t-[14px] bg-bg shadow-2xl outline-none md:max-w-[560px] md:rounded-[14px]',
+          'sheet-enter relative flex w-full flex-col rounded-t-[20px] bg-bg shadow-[var(--shadow-lg)] outline-none md:max-w-[560px] md:rounded-[20px]',
           tall ? 'h-[94dvh] md:h-[85dvh]' : 'max-h-[94dvh] md:max-h-[85dvh]',
         )}
       >

@@ -134,17 +134,6 @@ export function weatherLook(code: number): WeatherLook {
   return 'cloudy';
 }
 
-export const WEATHER_EMOJI: Record<WeatherLook, string> = {
-  clear: '☀️',
-  partly: '⛅️',
-  cloudy: '☁️',
-  fog: '🌫️',
-  drizzle: '🌦️',
-  rain: '🌧️',
-  snow: '🌨️',
-  storm: '⛈️',
-};
-
 /** Consigne météo pour l'IA (en anglais). */
 export function weatherPromptLine(w: DayWeather | null | undefined): string | null {
   if (!w) return null;

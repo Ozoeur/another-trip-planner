@@ -21,7 +21,7 @@ function stopIcon(stop: Stop, n: number, selected: boolean) {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:${stop.meal ? '#fff' : 'var(--on-accent)'};display:flex;align-items:center;justify-content:center;border:3px solid var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.3);${stop.placeholder ? 'opacity:.75;border-style:dashed;' : ''}">${inner}</div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:${stop.meal ? 'var(--bg)' : 'var(--on-accent)'};display:flex;align-items:center;justify-content:center;border:3px solid var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.3);${stop.placeholder ? 'opacity:.75;border-style:dashed;' : ''}">${inner}</div>`,
   });
 }
 

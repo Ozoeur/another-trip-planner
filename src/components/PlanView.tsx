@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Logo } from './Logo';
 import type { AppState } from '../state';
 import type { Place, SearchResult } from '../types';
 import { useI18n } from '../i18n';
@@ -46,19 +47,22 @@ export function PlanView({ app, onOpenSettings }: { app: AppState; onOpenSetting
 
   return (
     <div className="mx-auto w-full max-w-[640px] px-4 pt-2 pb-8">
-      <div className="flex items-center justify-between pt-3 pb-4">
-        <h1 className="font-display text-[34px] leading-tight font-bold tracking-tight">{t('plan.title')}</h1>
+      <div className="flex items-center justify-between pt-1 md:pt-3">
+        {/* Mobile : monogramme ; grand écran : logo horizontal dans la barre latérale. */}
+        <Logo variant="monogram" className="h-[28px] md:hidden" />
+        <span className="hidden md:block" />
         <IconButton label={t('common.settings')} onClick={onOpenSettings}>
           <IconGear />
         </IconButton>
       </div>
+      <h1 className="font-display pb-4 text-[34px] leading-tight font-bold">{t('plan.title')}</h1>
 
       {!hasKey && (
         <div className="mb-5 flex items-start gap-3 rounded-[12px] bg-accent-soft p-4">
           <IconSparkles className="mt-0.5 shrink-0 text-accent" />
           <div className="flex-1">
             <p className="text-[15px]">{t('plan.noKey')}</p>
-            <Button variant="filled" className="mt-3" onClick={onOpenSettings}>
+            <Button variant="tinted" className="mt-3 bg-bg" onClick={onOpenSettings}>
               {t('plan.addKey')}
             </Button>
           </div>

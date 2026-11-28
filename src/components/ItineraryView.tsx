@@ -9,9 +9,12 @@ import { dayFinishMinutes, dayPoints, totalDriveMinutes, totalKm } from '../lib/
 import { formatDate, formatDuration, fromMinutes, toMinutes } from '../lib/time';
 import { findPlaceImage } from '../services/wiki';
 import { checkOpening, isOpeningProblem, type OpeningStatus } from '../lib/opening';
-import { WEATHER_EMOJI, weatherLook } from '../services/weather';
+import { weatherLook } from '../services/weather';
 import {
   CategoryIcon,
+  IconCalendar,
+  IconCheck,
+  WeatherIcon,
   IconArrowDown,
   IconArrowUp,
   IconBed,
@@ -124,7 +127,7 @@ export function DayPills({ trip, index, onChange }: { trip: Trip; index: number;
               {d.date && (
                 <span className={cx('text-[11px] leading-tight font-normal', active ? 'opacity-80' : 'text-label-2')}>
                   {formatDate(d.date, lang)}
-                  {d.weather && <span aria-hidden> {WEATHER_EMOJI[weatherLook(d.weather.code)]}</span>}
+                  {d.weather && <WeatherIcon look={weatherLook(d.weather.code)} size={12} className="ml-1 inline align-[-2px]" />}
                   {d.holiday && !d.holiday.regional && <span aria-label={t('it.holidayShort')}> •</span>}
                 </span>
               )}
@@ -287,7 +290,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
   }, [selected]);
 
   const isMeal = !!stop.meal;
-  const dotClass = isMeal ? 'bg-meal text-white dark:text-black' : 'bg-accent text-on-accent';
+  const dotClass = isMeal ? 'bg-meal text-[color:var(--bg)]' : 'bg-accent text-on-accent';
 
   return (
     <div
@@ -357,7 +360,7 @@ function StopCard({ app, stop, index, number, count, dayIdx, onEdit, onPickMeal,
                   </>
                 ) : null}
                 {stop.fixedTime && (
-                  <span className={cx('rounded bg-surface-2 px-1.5 font-medium', late && 'text-danger')}>⏱ {stop.fixedTime}</span>
+                  <span className={cx('inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 font-medium', late && 'text-danger')}><IconClock size={12} /> {stop.fixedTime}</span>
                 )}
               </div>
             </div>
@@ -473,7 +476,7 @@ function DayContextChips({ day }: { day: Day }) {
     <div className="mt-2.5 flex flex-wrap gap-2">
       {w && (
         <span className={chip} title={w.kind === 'forecast' ? t('weather.forecast') : t('weather.normal.hint')}>
-          <span aria-hidden>{WEATHER_EMOJI[weatherLook(w.code)]}</span>
+          <WeatherIcon look={weatherLook(w.code)} size={16} className="text-label-2" />
           <span className="font-semibold">{t(`weather.${weatherLook(w.code)}` as MessageKey)}</span>
           <span className="tabular text-label-2">
             {w.tMin}–{w.tMax} °C · {t('weather.rainProb', { n: w.rainProb })}
@@ -483,7 +486,7 @@ function DayContextChips({ day }: { day: Day }) {
       )}
       {day.holiday && (
         <span className={cx(chip, 'bg-warning-soft text-warning')}>
-          <span aria-hidden>🗓️</span>
+          <IconCalendar size={16} />
           <span className="font-semibold">{t(day.holiday.regional ? 'it.holiday.regional' : 'it.holiday', { name: day.holiday.localName })}</span>
         </span>
       )}
@@ -538,10 +541,10 @@ export function ItineraryView({ app, onOpenVisited }: { app: AppState; onOpenVis
             />
           ) : (
             <button type="button" onClick={() => setRenaming(true)} className="max-w-full text-left" aria-label={`${t('it.renameTrip')} : ${trip.name}`}>
-              <h1 className="font-display truncate text-[28px] leading-tight font-bold tracking-tight">{trip.name}</h1>
+              <h1 className="font-display truncate text-[28px] leading-tight font-bold">{trip.name}</h1>
             </button>
           )}
-          <p className={cx('text-[13px]', app.isSaved ? 'text-success' : 'text-label-2')}>{app.isSaved ? `✓ ${t('it.saved')}` : t('it.unsaved')}</p>
+          <p className={cx('text-[13px]', app.isSaved ? 'text-success' : 'text-label-2')}>{app.isSaved ? <span className="inline-flex items-center gap-1"><IconCheck size={13} strokeWidth={2.4} /> {t('it.saved')}</span> : t('it.unsaved')}</p>
         </div>
         <div className="flex items-center">
           {!app.isSaved && (

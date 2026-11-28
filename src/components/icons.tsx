@@ -1,5 +1,6 @@
 import type { SVGProps } from 'react';
 import type { Category, LegTransport } from '../types';
+import type { WeatherLook } from '../services/weather';
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -211,6 +212,44 @@ export const IconClock = (p: P) => (
     <path d="M12 7v5l3 2" />
   </svg>
 );
+
+export const IconCalendar = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+
+/* Météo (même trait que les autres icônes) */
+const cloud = 'M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.2 4.4 4.4 0 0 0 7 18z';
+export function WeatherIcon({ look, ...p }: P & { look: WeatherLook }) {
+  return (
+    <svg {...base(p)}>
+      {look === 'clear' && (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+        </>
+      )}
+      {look === 'partly' && (
+        <>
+          <path d="M8 3v1.5M3.5 8H5M4.8 4.8l1 1M12.2 4.8l-1 1" />
+          <path d="M5.5 10.5A3.5 3.5 0 0 1 11.6 7" />
+          <path d="M9 20h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 8.4 12.3 3.9 3.9 0 0 0 9 20z" />
+        </>
+      )}
+      {look === 'cloudy' && <path d={cloud} />}
+      {look === 'fog' && <path d="M4 9h16M3 13h18M5 17h14" />}
+      {(look === 'drizzle' || look === 'rain' || look === 'snow' || look === 'storm') && (
+        <path d="M7 15h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 6.2 4.4 4.4 0 0 0 7 15z" />
+      )}
+      {look === 'drizzle' && <path d="M9 18.5v.5M13 18.5v.5M11 21v.5" />}
+      {look === 'rain' && <path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3" />}
+      {look === 'snow' && <path d="M9 19h.01M13 19h.01M11 21.5h.01M17 19h.01" strokeWidth={2.6} />}
+      {look === 'storm' && <path d="m12.5 16-2 3.5h3l-2 3" />}
+    </svg>
+  );
+}
 
 /* Transport */
 export const IconWalk = (p: P) => (

@@ -37,7 +37,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['brand/icon/favicon.svg', 'brand/icon/favicon.ico', 'brand/png/app-icon-180.png', 'brand/logo/*.svg'],
       manifest: {
         name: 'Another Trip Planner',
         short_name: 'Trip Planner',
@@ -46,12 +46,12 @@ export default defineConfig({
         start_url: base,
         scope: base,
         display: 'standalone',
-        background_color: '#F2F2F7',
-        theme_color: '#F2F2F7',
+        background_color: '#FFFFFF',
+        theme_color: '#E4572E',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'brand/png/app-icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'brand/png/app-icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'brand/png/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
@@ -62,6 +62,12 @@ export default defineConfig({
             urlPattern: /^https:\/\/[abc]?\.?tile\.openstreetmap\.org\//,
             handler: 'CacheFirst',
             options: { cacheName: 'osm-tiles', expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 14 } },
+          },
+          {
+            // Police Inter (Google Fonts, chargée par brand/tokens.css) : disponible hors ligne.
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 } },
           },
           {
             urlPattern: /^https:\/\/upload\.wikimedia\.org\//,

@@ -10,6 +10,7 @@ import { VisitedSheet } from './components/VisitedSheet';
 import { SideNav, TabBar } from './components/TabBar';
 import { Toasts } from './components/Toasts';
 import { cx } from './components/ui';
+import { Logo } from './components/Logo';
 
 function useTheme(pref: 'auto' | 'light' | 'dark') {
   useEffect(() => {
@@ -17,7 +18,7 @@ function useTheme(pref: 'auto' | 'light' | 'dark') {
     const apply = () => {
       const dark = pref === 'dark' || (pref === 'auto' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#000000' : '#F2F2F7'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#111214' : '#FFFFFF'));
     };
     apply();
     mq.addEventListener('change', apply);
@@ -66,6 +67,7 @@ export default function App() {
         <div className="flex h-full">
           <aside className="flex h-full w-[min(440px,45vw)] shrink-0 flex-col border-r border-separator/60 bg-bg">
             <div className="pt-safe px-4 pt-3 pb-1">
+              <Logo variant="horizontal" className="mb-3 h-[44px]" />
               <SideNav tab={effectiveTab} onChange={setTab} />
             </div>
             <main className="flex-1 overflow-y-auto">{panel}</main>
