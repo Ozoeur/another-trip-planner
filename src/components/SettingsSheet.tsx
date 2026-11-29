@@ -160,46 +160,79 @@ export function SettingsSheet({ app, open, onClose }: { app: AppState; open: boo
   );
 }
 
-function ModelSelect({
+const OTHER = '__other__';
+
+/**
+ * Choix du modèle : une vraie liste déroulante (le sélecteur natif sur iPhone et Android),
+ * plus « Autre modèle… » pour taper n'importe quel nom. (<datalist> n'affiche rien sur mobile.)
+ */
+function ModelPicker({
   value,
-  available,
+  options,
   onChange,
-  className,
   label,
+  placeholder,
+  onOpen,
 }: {
   value: string;
-  available: ModelInfo[] | null;
+  options: { id: string; label?: string }[];
   onChange: (v: string) => void;
-  className: string;
   label: string;
+  placeholder?: string;
+  onOpen?: () => void;
 }) {
   const { t } = useI18n();
-  const id = useId();
-  // Champ libre : n'importe quel modèle Gemini (ex. gemini-3.5-flash), avec suggestions.
-  const options = [...new Set([...(available?.map((m) => m.id) ?? []), ...MODELS])];
+  const known = options.some((o) => o.id === value);
+  const [custom, setCustom] = useState(!!value && !known);
+  useEffect(() => {
+    if (value && !options.some((o) => o.id === value)) setCustom(true);
+  }, [value, options]);
+  const fieldCls = 'min-h-[44px] w-full rounded-[10px] border border-separator bg-bg px-3 text-[0.9375rem] outline-none';
   return (
-    <>
-      <input
+    <div className="w-full space-y-2">
+      <select
         aria-label={label}
-        list={`${id}-models`}
-        value={value}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        placeholder="gemini-…"
-        onChange={(e) => onChange(e.target.value.trim())}
-        onFocus={(e) => e.target.select()}
-        className={`${className} w-full max-w-none font-mono text-[0.9375rem]`}
-      />
-      <datalist id={`${id}-models`}>
-        {options.map((m) => (
-          <option key={m} value={m}>
-            {available?.find((a) => a.id === m)?.label ?? (available ? t('settings.model.notListed') : '')}
+        value={custom ? OTHER : value || (options[0]?.id ?? OTHER)}
+        onFocus={onOpen}
+        onPointerDown={onOpen}
+        onChange={(e) => {
+          if (e.target.value === OTHER) setCustom(true);
+          else {
+            setCustom(false);
+            onChange(e.target.value);
+          }
+        }}
+        className={`${fieldCls} appearance-auto font-mono`}
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label && o.label !== o.id ? `${o.id} — ${o.label}` : o.id}
           </option>
         ))}
-      </datalist>
-    </>
+        <option value={OTHER}>{t('settings.model.other')}</option>
+      </select>
+      {custom && (
+        <input
+          aria-label={`${label} (${t('settings.model.other')})`}
+          value={value}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          placeholder={placeholder ?? 'gemini-…'}
+          onChange={(e) => onChange(e.target.value.trim())}
+          className={`${fieldCls} font-mono`}
+        />
+      )}
+    </div>
   );
+}
+
+function ModelSelect({ value, available, onChange, label }: { value: string; available: ModelInfo[] | null; onChange: (v: string) => void; className?: string; label: string }) {
+  const { t } = useI18n();
+  // Modèles de la clé (avec leur nom), puis les modèles récents connus.
+  const ids = [...new Set([...(available?.map((m) => m.id) ?? []), ...MODELS])];
+  const options = ids.map((id) => ({ id, label: available?.find((a) => a.id === id)?.label ?? (available ? t('settings.model.notListed') : undefined) }));
+  return <ModelPicker value={value} options={options} onChange={onChange} label={label} />;
 }
 
 export function DataButtons({ app }: { app: AppState }) {
@@ -241,6 +274,13 @@ function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: P
   const loadModels = () => {
     if (value.apiKey && !models.length) listProviderModels(meta, value.apiKey).then(setModels).catch(() => setModels([]));
   };
+  // Liste chargée dès qu'une clé est saisie : elle est prête quand on ouvre le menu.
+  useEffect(() => {
+    if (!value.apiKey) return;
+    const timer = setTimeout(loadModels, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.apiKey]);
   return (
     <div className="relative px-4 py-3 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-separator/70 last:after:hidden">
       <div className="flex items-baseline justify-between gap-2">
@@ -269,24 +309,16 @@ function ProviderBlock({ meta, value, onChange }: { meta: ProviderMeta; value: P
         </button>
       </div>
       {value.apiKey && (
-        <div className="mt-2 flex items-center gap-2">
-          <label htmlFor={`${id}-model`} className="shrink-0 text-[0.9375rem] text-label-2">
-            {t('settings.model')}
-          </label>
-          <input
-            id={`${id}-model`}
-            list={`${id}-models`}
-            value={value.model}
-            onFocus={loadModels}
-            onChange={(e) => onChange({ ...value, model: e.target.value.trim() })}
+        <div className="mt-2">
+          <p className="mb-1 text-[0.8125rem] text-label-2">{t('settings.model')}</p>
+          <ModelPicker
+            value={value.model || meta.defaultModel}
+            options={[...new Set([meta.defaultModel, ...models, ...(value.model ? [value.model] : [])])].map((m) => ({ id: m }))}
+            onOpen={loadModels}
+            onChange={(model) => onChange({ ...value, model })}
+            label={`${meta.label} – ${t('settings.model')}`}
             placeholder={meta.defaultModel}
-            className="min-h-[36px] w-full rounded-[8px] bg-surface-2 px-2.5 font-mono text-[0.875rem] outline-none"
           />
-          <datalist id={`${id}-models`}>
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
         </div>
       )}
     </div>
